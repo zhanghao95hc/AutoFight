@@ -15,8 +15,19 @@ static func content_id() -> int:
 static func legacy_id() -> int:
 	return hash([LEGACY,DB.LATER,DB.STARS,DB.EVENTS,DB.Roster.STATS,DB.FIGHTS,DB.ORDERS,DB.LINKS,DB.PATHS,DB.ITEMS,DB.RELICS])
 
+# Both shipped rule sets use the historical schedule. The design schedule
+# is opt-in for isolated balance tests only, never mutate the content table.
+const CAP_TRIAL:="p5-cap-trial"
+static func encounter_for(rules: String,act: int,key: String) -> Array:
+	var row:=DB.encounter(act,key)
+	if rules==CAP_TRIAL:
+		row=row.duplicate()
+		if act==2 and key in ["N3","X"]:row[3]=6
+		if act==3 and key in ["N1","N2A","N2B"]:row[3]=7
+	return row
+
 func encounter(key: String="") -> Array:
-	return DB.encounter(s.act,key if key else s.node)
+	return encounter_for(s.rules,s.act,key if key else s.node)
 
 func items() -> Array:
 	return DB.ITEMS.keys() if s.full else DB.P1_GEAR
@@ -365,6 +376,14 @@ func settle(battle, forfeit:=false) -> bool:
 	s.last={"act":s.act,"token":s.token,"win":won,"node":s.node,"tick":s.tick,"coins":gold,"yielded":forfeit}
 	var entry: Dictionary=s.last.duplicate()
 	entry.input=s.locked_battle.duplicate(true)
+	entry.opening={"gold":s.gold-gold,"fire":s.fire+int(not won),"attempt":s.attempt}
+	entry.first_loss=-1
+	entry.alerts=[]
+	for event in battle.events:
+		if event.key=="death" and entry.first_loss<0:
+			var unit=battle.unit(event.dst)
+			if unit and not unit.enemy and not unit.derived:entry.first_loss=event.tick
+		if event.key=="warning":entry.alerts.append(event.tick)
 	entry.casualties=battle.units.filter(func(u):return not u.enemy and not u.derived and u.hp==0).size()
 	entry.damage={}
 	for unit in battle.units:

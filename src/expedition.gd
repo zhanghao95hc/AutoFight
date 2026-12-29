@@ -18,6 +18,7 @@ var market_slot:=-1
 var troop_slot:=0
 var gear_idx:=-1
 var drag_trade:=false
+var persistence:=preload("res://src/run/persistence.gd").new()
 var saved_at:=0
 var last_error:=""
 var skip_tips:=false
@@ -33,6 +34,10 @@ var modal_return:=""
 var report_side:=0
 var report_id:=0
 var guide_step:=0
+var scout_station:=0
+var scout_branch:=0
+var scout_return:=""
+var savings_shown:=false
 var details_open:=true
 var pinned_id:=0
 var slow_active:=false
@@ -44,7 +49,14 @@ var visited: Dictionary={}
 var drawer:=""
 var official: Journey
 var review_entry: Dictionary={}
+var review_number:=0
+var tape:=preload("res://src/run/review_tape.gd").new()
 var trial_base: Dictionary={}
+var notes: Array=[]
+var changes: Array=[]
+var trial_token:=""
+var note_page:=0
+var tactic_view:=0
 var trial_outcome: Dictionary={}
 var dragging_time:=false
 var page_offset:=0
@@ -89,34 +101,56 @@ func _notification(what: int) -> void:
 		save_leave()
 
 func shutdown() -> void:
-	if leaving:return
+	if leaving or not save_leave():return
 	leaving=true
-	save_leave()
 	set_process_input(false)
 	auto_run=false
 	mixer.queue_free()
 	await get_tree().create_timer(.15).timeout
 	get_tree().quit()
 
-func save_leave() -> void:
-	if page=="field" and not replay_only and run.s.get("phase")=="combat":
+func save_leave() -> bool:
+	if persistence.pending:
+		persistence.panel="options"
+		hud.queue_redraw()
+		return false
+	if page=="field" and not replay_only and not official and run.s.get("phase")=="combat":
 		run.s.tick=sim.tick
 		save_run()
+	return persistence.pending.is_empty()
 
 func save_run() -> void:
-	if official or replay_only:
+	if official or replay_only or persistence.pending:return
+	if not persistence.commit(archive,profile,run.s):
+		clear_pick()
+		hud.queue_redraw()
 		return
-	profile.note(run.s)
-	if not archive.store(run.s):
-		last_error="未能保存进度，请检查存档目录"
-	else:
-		last_error=""
-		if run.s.phase in ["won","lost"] and not archive.remember(run.s):
-			last_error="远征已保存，战绩写入失败"
-		saved_at=run.s.tick
+	saved_at=run.s.tick
+	last_error=persistence.warning
+
+func save_action(action: String) -> void:
+	match action:
+		"save_again":
+			if persistence.commit(archive,profile,run.s):
+				saved_at=run.s.tick
+				last_error=persistence.warning
+		"save_stay":persistence.panel="stay"
+		"save_options","save_cancel":persistence.panel="options"
+		"save_discard":persistence.panel="confirm"
+		"save_confirm":
+			if persistence.panel!="confirm":return
+			persistence.pending={}
+			if page=="beacon" and is_instance_valid(finale):
+				finale.queue_free()
+				finale=null
+			# Never call save_leave on the discarded combat snapshot.
+			page="title"
+			home()
+	hud.queue_redraw()
 
 func clear_pick() -> void:
 	dragging_time=false
+	tape.cursor=-1
 	market_slot=-1
 	carry_slot=-1
 	troop_slot=0
@@ -152,11 +186,13 @@ func home() -> void:
 	if official:
 		run=official
 		official=null
-	save_leave()
+	if not save_leave():return
 	clear_ui()
 	replay_only=false
+	tape.clear()
 	page="title"
 	resume_data=archive.restore()
+	persistence.last=persistence.location(resume_data)
 	book=archive.book()
 	phase="ready"
 	clock.paused=false
@@ -171,6 +207,7 @@ func new_run(number: int) -> void:
 	run.begin(number,company)
 	skip_tips=not profile.prefs.tips
 	guide_step=0
+	savings_shown=false
 	visited.clear()
 	selected=1
 	inspect_id=1
@@ -179,11 +216,13 @@ func new_run(number: int) -> void:
 
 func resume_game() -> void:
 	run.s=resume_data.duplicate(true)
+	saved_at=run.s.tick
 	profile.note(run.s)
 	sync_state(false)
 
 func sync_state(save:=true) -> void:
 	clear_ui()
+	tape.clear()
 	replay_only=false
 	clock.fraction=0
 	clock.paused=false
@@ -211,7 +250,7 @@ func sync_state(save:=true) -> void:
 						break
 		else:
 			config=run.s.locked_battle.duplicate(true)
-			sim=Act.new(config)
+			sim=tape.open(config,run.s.token)
 			while sim.tick<run.s.tick and sim.outcome=="":
 				sim.step()
 			phase="done" if run.s.phase=="report" else "battle"
@@ -259,11 +298,15 @@ func build_prep(write:=true) -> void:
 	var taken:=sim.occupied()
 	for u in sim.units:
 		plans[u.id]=sim.plan(u,taken)
+	if not official and not savings_shown and not skip_tips and run.s.gold>20 and run.front().size()<run.cap() and run.encounter()[4]:
+		savings_shown=true
+		toast("利息最多 2 金。尚有空位，可招募或刷新寻找同名团员。")
 	if write:
 		save_run()
 	hud.queue_redraw()
 
 func fight() -> void:
+	if persistence.pending:return
 	if page=="drill":
 		super.fight()
 		return
@@ -278,7 +321,7 @@ func fight() -> void:
 	table.framing="battle"
 	table.reset_camera()
 	config=run.s.locked_battle.duplicate(true)
-	sim=Act.new(config)
+	sim=tape.open(config,run.s.token)
 	if not sim.alive(selected):
 		selected=sim.units[0].id
 	table.attach(sim)
@@ -287,6 +330,7 @@ func fight() -> void:
 	super.fight()
 
 func primary() -> void:
+	if persistence.pending:return
 	if replay_only:
 		if sim.tick>=review_entry.tick:
 			seek_review(0)
@@ -347,6 +391,11 @@ func _focus(id: int) -> void:
 		selected=id
 
 func cancel() -> void:
+	if overlay=="scout":
+		overlay=scout_return
+		scout_return=""
+		hud.queue_redraw()
+		return
 	if overlay in ["settings","atlas","manual","stats","prize_info"]:
 		bind_key=-1
 		overlay=modal_return
@@ -464,17 +513,12 @@ func start_review(index:=-1) -> void:
 	if not run.s.history:
 		return
 	review_entry=run.s.history[index]
+	review_number=index+1 if index>=0 else run.s.history.size()+index+1
 	if not review_entry.has("input"):
 		toast("这份旧战报没有兼容的回放")
 		return
-	sim=Act.new(review_entry.input)
-	while sim.tick<review_entry.tick and not sim.outcome:
-		sim.step()
-	review_loss=-1
-	for e in sim.events:
-		if e.key=="death" and not sim.unit(e.dst).enemy and not sim.unit(e.dst).derived:
-			review_loss=e.tick
-			break
+	sim=tape.open(review_entry.input,review_entry.token)
+	review_loss=tape.first_loss(review_entry,sim)
 	clear_ui()
 	replay_only=true
 	table.reviewing=true
@@ -482,13 +526,12 @@ func start_review(index:=-1) -> void:
 	phase="battle"
 	table.framing="battle"
 	table.reset_camera()
-	seek_review(maxi(0,review_loss-60) if review_loss>=0 and not review_entry.win else 0)
+	seek_review((maxi(0,review_loss-60) if review_loss>=0 else maxi(0,review_entry.tick-100)) if not review_entry.win else 0)
 	clock.paused=false
 
 func seek_review(at: int) -> void:
-	sim=Act.new(review_entry.input)
-	while sim.tick<mini(review_entry.tick,at) and not sim.outcome:
-		sim.step()
+	tape.seek(sim,clampi(at,0,review_entry.tick))
+	tape.cursor=-1
 	if not sim.unit(selected):
 		selected=sim.units[0].id
 	mixer.attach(sim)
@@ -521,6 +564,7 @@ func start_trial() -> void:
 	if official or replay_only or run.s.phase!="report":
 		return
 	trial_base=result_of(sim,run.s.last.win)
+	trial_token=run.s.token
 	official=run
 	run=Journey.new()
 	run.s=official.s.duplicate(true)
@@ -532,12 +576,22 @@ func start_trial() -> void:
 
 func end_trial() -> void:
 	if official:
+		changes.clear()
+		for u in run.front():
+			var old:=official.find(u.id)
+			if old.cell!=u.cell or old.cmd!=u.cmd or old.ward!=u.ward or old.gear!=u.gear:
+				var order: String=Roster.COMMANDS[u.cmd]
+				if u.ward and run.find(u.ward):order+=" → "+DB.title(run.find(u.ward))
+				var gear: String="、".join(u.gear.map(func(k):return DB.name_of(k))) if u.gear else "无装备"
+				changes.append([-1,DB.title(u)+"   ·   "+old.cell+" → "+u.cell+"   ·   "+order,"试摆装备   /   "+gear])
 		run=official
 		official=null
 		sync_state(false)
 
 func _timeline() -> void:
-	seek_review(roundi(clampf((cursor.x-236.0)/640.0,0,1)*review_entry.tick))
+	clock.paused=true
+	tape.cursor=roundi(clampf((cursor.x-236.0)/640.0,0,1)*review_entry.tick)
+	hud.queue_redraw()
 
 func fit_gear(id: int,slot: int) -> void:
 	var u:=run.find(id)
@@ -555,6 +609,15 @@ func fit_gear(id: int,slot: int) -> void:
 		update_items()
 
 func do_action(action: String) -> void:
+	if persistence.pending:
+		save_action(action)
+		return
+	if action=="save_extras":
+		persistence.retry_extras(archive,profile)
+		last_error=persistence.warning
+		book=archive.book()
+		hud.queue_redraw()
+		return
 	var args:=action.split(":")
 	var key:=args[0]
 	if key not in ["turn","zoom","camera","all","preview"]:pinned_id=0
@@ -564,7 +627,7 @@ func do_action(action: String) -> void:
 	if _extra_action(key,arg,args):
 		hud.queue_redraw()
 		return
-	if official and key not in ["trial_back","primary","bag","wear","gear","cmd","choose","hold","close","preview","log","filter","scroll","speed","camera","turn","zoom","help","pause","home","quit","bonds","equipment_page"]:
+	if official and key not in ["trial_back","tactics","primary","bag","wear","gear","cmd","choose","hold","close","preview","log","filter","scroll","speed","camera","turn","zoom","help","pause","home","quit","bonds","equipment_page"]:
 		return
 	if key=="home":
 		home()
@@ -594,6 +657,9 @@ func do_action(action: String) -> void:
 			if archive.valid(book.latest):
 				run.s=book.latest.duplicate(true)
 				sync_state(false)
+		"tactics":
+			tactic_view=int(arg)
+			open_panel("tactics")
 		"trial":start_trial()
 		"trial_back":end_trial()
 		"equipment_page":page_offset=int(arg)
@@ -702,7 +768,9 @@ func do_action(action: String) -> void:
 		"seek":seek_review(int(arg))
 		"jump_loss":seek_review(maxi(0,review_loss-60))
 		"jump_end":seek_review(maxi(0,review_entry.tick-100))
-		"boss_jump":seek_review(100 if review_entry.act==3 else 80)
+		"boss_jump":
+			var marks: Array=review_entry.get("alerts",[])
+			seek_review(marks[0] if marks else (100 if review_entry.act==3 else 80))
 		"intro_tip":
 			skip_tips=not skip_tips
 			profile.prefs.tips=not skip_tips
@@ -720,6 +788,19 @@ func refresh_hover() -> void:
 
 func _extra_action(key: String,arg: String,args: PackedStringArray) -> bool:
 	match key:
+		"notes","adjustments":
+			notes=preload("res://src/run/combat_notes.gd").lines(sim) if key=="notes" else changes
+			note_page=0
+			open_panel("notes")
+		"note_page":note_page=int(arg)
+		"revisit":
+			start_review()
+			seek_review(int(arg))
+		"scout":
+			if overlay!="scout":scout_return=overlay
+			scout_station=clampi(int(arg),0,6)
+			scout_branch=int(args[2]) if args.size()>2 else int(scout_station==1 and "N2B" in run.s.journey)
+			open_panel("scout")
 		"settings","atlas","stats","prize_info":
 			modal_return=overlay
 			page_offset=0
@@ -824,6 +905,13 @@ func _input(event: InputEvent) -> void:
 	if event is InputEventMouse and table.margin!=Vector2.ZERO:
 		event=event.duplicate()
 		event.position-=table.margin
+	if persistence.pending:
+		if event is InputEventMouse:cursor=event.position
+		if event is InputEventMouseButton and event.button_index==MOUSE_BUTTON_LEFT and event.pressed:
+			save_action(hud.action_at(cursor))
+		elif event is InputEventKey and event.pressed and event.keycode==KEY_ESCAPE:
+			save_action("save_options")
+		return
 	if event is InputEventKey:
 		if bind_key>=0:
 			if event.pressed and not event.echo:
@@ -920,7 +1008,9 @@ func _input(event: InputEvent) -> void:
 			elif prep and details_open and hover_cell!=Grid.NONE and run.find(inspect_id):
 				deploy(inspect_id,hover_cell)
 	elif dragging_time:
+		_timeline()
 		dragging_time=false
+		seek_review(tape.cursor)
 	elif prep:
 		if carry_slot>=0:
 			choosing=false
@@ -948,6 +1038,9 @@ func _input(event: InputEvent) -> void:
 	hud.queue_redraw()
 
 func advance(delta: float) -> void:
+	if persistence.pending:
+		hud.queue_redraw()
+		return
 	_advance_scene(delta)
 	warning_active=false
 	if page=="field" and phase=="battle":

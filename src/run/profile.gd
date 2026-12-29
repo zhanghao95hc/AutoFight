@@ -14,6 +14,7 @@ var found: Dictionary={}
 var catalog: Array=[[],[],[],[],[],[]]
 var store: Archive
 var warning:=""
+var atlas_dirty:=false
 
 func bind(slot: Archive) -> void:
 	store=slot
@@ -86,9 +87,13 @@ func note(state: Dictionary) -> void:
 	for e in state.history:
 		for member in e.get("input",{}).get("army",[]):
 			_discover(member)
-	if found.size()!=old:
-		if not store._replace(store.path+".atlas",found,store._decode):
-			warning="图鉴记录保存失败"
+	if found.size()!=old or atlas_dirty:
+		flush_atlas()
+
+func flush_atlas() -> void:
+	atlas_dirty=not store._replace(store.path+".atlas",found,store._decode)
+	if atlas_dirty:warning="图鉴记录保存失败"
+	elif warning=="图鉴记录保存失败":warning=""
 
 func _discover(u: Dictionary) -> void:
 	found[u.code]=true

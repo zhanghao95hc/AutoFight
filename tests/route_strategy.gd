@@ -33,6 +33,9 @@ func _slot(code: String) -> String:
 			return cell
 	return ""
 
+func branch_for(code: String) -> String:
+	return "B" if code in ["U02","U03","U04","U06","U08","U10","U12"] else "A"
+
 func _progress(code: String) -> void:
 	for level in [1,2]:
 		var copies:=j.copies(code,level)
@@ -42,7 +45,7 @@ func _progress(code: String) -> void:
 		for v in copies:
 			if v.cell and (not u.cell or v.gear.size()>u.gear.size()):
 				u=v
-		var branch: String=u.branch if level==2 else ("B" if code in ["U02","U03","U04","U06","U08","U10","U12"] else "A")
+		var branch: String=u.branch if level==2 else branch_for(code)
 		if j.merge(u.id,branch):
 			actions.append(["merge",u.id,branch])
 

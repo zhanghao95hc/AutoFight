@@ -110,7 +110,7 @@ func _valid_party(army: Array,broken: Array,field_only:=false) -> bool:
 	return true
 
 func _valid_input(cfg: Dictionary,d: Dictionary,act: int,node: String) -> bool:
-	var encounter:=DB.encounter(act,node)
+	var encounter:=Journey.encounter_for(d.rules,act,node)
 	if cfg.get("map")!=encounter[1] or cfg.get("node")!=node or cfg.get("cap")!=encounter[3]:
 		return false
 	if cfg.get("drill",false)!=false or cfg.get("seed")!=d.seed or cfg.get("rate")!=encounter[2] or cfg.get("region",1)!=act:
@@ -154,6 +154,15 @@ func _valid_history(d: Dictionary) -> bool:
 		if not e.token is String or not e.token or tokens.has(e.token):return false
 		tokens[e.token]=true
 		if not e.input is Dictionary or not _valid_input(e.input,d,e.act,e.node):return false
+		if e.has("opening"):
+			var o=e.opening
+			if not o is Dictionary or not o.get("gold") is int or o.gold<0 or o.get("fire") not in [1,2,3]:return false
+			if not o.get("attempt") is int or o.attempt<1:return false
+		var first=e.get("first_loss",-1)
+		if not first is int or first< -1 or first>e.tick:return false
+		if not e.get("alerts",[]) is Array:return false
+		for t in e.get("alerts",[]):
+			if not t is int or t<0 or t>e.tick:return false
 		if not e.get("damage",{}) is Dictionary:return false
 		for k in e.get("damage",{}):
 			if not k is String or not e.damage[k] is int:return false
@@ -242,8 +251,7 @@ func store(d: Dictionary) -> bool:
 		return false
 	return _replace(path,d,_read)
 
-func _replace(file: String,d: Dictionary,read: Callable) -> bool:
-	var temp:=file+".tmp"
+func _temporary(temp: String,d: Dictionary) -> bool:
 	var bytes:=var_to_bytes(d)
 	var handle:=FileAccess.open(temp,FileAccess.WRITE)
 	if not handle:
@@ -252,13 +260,20 @@ func _replace(file: String,d: Dictionary,read: Callable) -> bool:
 	handle.store_buffer(bytes)
 	handle.store_32(hash(bytes))
 	handle.close()
-	if read.call(temp)!=d:
+	return true
+
+func _publish(temp: String,file: String) -> bool:
+	return DirAccess.rename_absolute(temp,file)==OK
+
+func _replace(file: String,d: Dictionary,read: Callable) -> bool:
+	var temp:=file+".tmp"
+	if not _temporary(temp,d) or read.call(temp)!=d:
 		return false
 	if FileAccess.file_exists(file):
 		var previous:=file+".bak" if read.call(file) else file+".invalid-"+str(Time.get_ticks_usec())
 		if DirAccess.rename_absolute(file,previous)!=OK:
 			return false
-	return DirAccess.rename_absolute(temp,file)==OK
+	return _publish(temp,file)
 
 # The most recently completed run remains reviewable after a new run starts.
 # Older summaries are display data only. We never replay them with newer rules.
@@ -283,7 +298,7 @@ func remember(d: Dictionary) -> bool:
 	if d.phase not in ["lost","won"] or not valid(d):
 		return false
 	var data:=book()
-	if data.latest.get("run_id")==d.run_id:
+	if data.latest.get("run_id")==d.run_id or data.rows.any(func(row):return row.id==d.run_id):
 		return true
 	var ticks:=0
 	var counts: Dictionary={}

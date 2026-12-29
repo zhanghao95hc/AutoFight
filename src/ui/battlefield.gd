@@ -135,7 +135,7 @@ func _tags() -> void:
 			continue
 		var p: Vector2=game.table.project(game.table.pieces[u.id].position+Vector3.UP*(2.15 if u.code.begins_with("B") else 1.41))
 		var hp_color := (Color("#ffb548") if u.enemy else SKY) if accessible else DANGER if u.enemy else TEAL
-		var name_on: bool=ready or game.show_all or game.selected==u.id or game.clock.paused
+		var name_on: bool=game.show_all or game.selected==u.id or ((ready or game.clock.paused) and not u.derived)
 		var status := ""
 		if u.frost>b.tick:
 			status="冻结"
@@ -155,6 +155,7 @@ func _tags() -> void:
 			status=Roster.STATS[u.code][8]
 		elif u.taunt_id>0:
 			status="嘲讽"
+		if u.derived and not name_on:status=""
 		var label: String=status if status else u.title
 		var w:=maxf(64.0,label.length()*15+6) if name_on or status else 64.0
 		var h:=31.0 if name_on or status else 12.0

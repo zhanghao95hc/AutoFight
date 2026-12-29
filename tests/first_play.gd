@@ -14,6 +14,15 @@ var rounds:=0
 var selecting:=false
 var selection_start:=0
 var testing:=false
+var breakdown: Dictionary={}
+var segment:=""
+var last_node:=""
+var last_overlay:=""
+var peeks:=0
+var counts: Dictionary={}
+var previous_phase:=""
+var old_lock:=false
+var last_bounty:=""
 
 func _initialize() -> void:
 	call_deferred("boot")
@@ -42,6 +51,11 @@ func boot() -> void:
 func record(event: String) -> void:
 	var line:=current.duplicate()
 	line.event=event
+	line.version=ProjectSettings.get_setting("application/config/version")
+	line.segments_ms=breakdown.duplicate()
+	line.station=last_node
+	line.scout_visits=peeks
+	line.interactions=counts.duplicate()
 	line.session_ms=times.play+times.pause+times.review+times.trial
 	line.pause_ms=times.pause
 	line.review_ms=times.review
@@ -55,6 +69,7 @@ func observe() -> void:
 
 func observe_at(now: int) -> void:
 	if previous:times[previous]+=now-previous_ms
+	if previous=="play" and segment:breakdown[segment]+=now-previous_ms
 	previous_ms=now
 	if game.leaving:
 		if run_id:record("exit")
@@ -82,6 +97,14 @@ func observe_at(now: int) -> void:
 		rounds+=1
 		current={"attempt":rounds,"seed":s.seed,"contract":s.contract,"first_start_ms":null,
 			"early_build":null,"losses":0}
+		peeks=0
+		counts={"lock":0,"bounty_change":0,"forge":0,"open_forge":0,"preview":0,"event":0,"visit_event":0}
+		previous_phase=""
+		last_bounty=s.bounty
+		old_lock=false
+		last_overlay=""
+		last_node=""
+		breakdown={"contract":now-selection_start if selecting else 0,"prep":0,"combat":0,"report":0,"route":0,"event":0,"transition":0,"reward":0,"other":0}
 		times={"play":now-selection_start if selecting else 0,"title":0,"review":0,"trial":0,"pause":0}
 		record("start")
 	selecting=false
@@ -94,6 +117,26 @@ func observe_at(now: int) -> void:
 	else:
 		previous="play"
 	if game.official or game.replay_only:return
+	segment={"map":"route","prep":"prep","report":"report","combat":"combat","reward":"reward","forge":"reward"}.get(s.phase,"other")
+	if game.page=="beacon" or s.phase=="cross":segment="transition"
+	elif s.phase=="map" and s.stage==2:segment="event"
+	if s.locked and not old_lock:counts.lock+=1
+	if s.bounty and s.bounty!=last_bounty:counts.bounty_change+=1
+	old_lock=s.locked
+	last_bounty=s.bounty
+	if game.overlay!=last_overlay:
+		match game.overlay:
+			"scout":peeks+=1
+			"tactics":counts.preview+=1
+			"forge_list","beacon_list":counts.open_forge+=1
+	var here: String="event" if segment=="event" else s.phase
+	if previous_phase!=here:
+		if s.phase=="forge":counts.forge+=1
+		if segment=="event":counts.visit_event+=1
+		if previous_phase=="event" and s.phase!="forge":counts.event+=1
+	previous_phase=here
+	last_overlay=game.overlay
+	last_node=str(s.act)+"-"+str(s.node)
 	if s.phase=="combat":
 		if current.first_start_ms==null:
 			current.first_start_ms=times.play+times.pause+times.review+times.trial
@@ -120,9 +163,14 @@ func self_test() -> void:
 	game.new_run(17)
 	observe_at(3500)
 	game.do_action("enter:N1")
+	game.do_action("lock")
+	observe_at(7000)
+	game.do_action("scout:1:0")
+	observe_at(8000)
+	game.do_action("close")
 	game.fight()
 	observe_at(9000)
-	ok=ok and current.first_start_ms==8000
+	ok=ok and current.first_start_ms==8000 and counts.lock==1 and peeks==1
 	game.advance(1.1)
 	game.clock.paused=true
 	observe_at(10000)
@@ -144,7 +192,10 @@ func self_test() -> void:
 	observe_at(29000)
 	record("test")
 	ok=ok and rounds==1 and times=={"play":13000,"title":6000,"review":4000,"trial":2000,"pause":3000}
-	print("CLOCK ",times," passed=",ok)
+	var total:=0
+	for value in breakdown.values():total+=value
+	ok=ok and total==times.play
+	print("CLOCK ",times," segments=",breakdown," passed=",ok)
 	var path:=game.archive.path
 	for suffix in ["",".bak",".atlas",".atlas.bak",".options",".options.bak"]:
 		if FileAccess.file_exists(path+suffix):DirAccess.remove_absolute(path+suffix)

@@ -49,19 +49,29 @@ func _draw() -> void:
 				else:
 					_market()
 				_guide(compact)
+				if state.node=="B" and (not compact or game.drawer!="hint"):
+					button("tactics:0",24,156 if compact else 311,199,39,"首领布阵参考",1,16)
+				if not game.official and not game.overlay:_shop_forecast()
 			else:
 				_in_battle()
+			if game.changes and not game.official and not game.replay_only and state.token==game.trial_token and state.phase in ["report","prep"]:
+				button("adjustments",258,82,195,38,"试摆调整清单",1,15)
 			_camera_pad()
 	if game.overlay:
 		buttons.clear()
 		_shade()
-		var bound:=1.0 if game.overlay=="map" else 1.12 if game.overlay=="log" else 1.225
+		var bound:=1.0 if game.overlay in ["map","scout"] else 1.12 if game.overlay=="log" else 1.225
 		resize_sheet(minf(bound,ui_percent*.01))
 		_modal()
 		resize_sheet(1.0)
+	if game.persistence.pending:
+		buttons.clear()
+		_save_prompt()
+		return
 	if game.last_error:
 		rect(451,8,684,44,NIGHT)
-		tx(game.last_error,451,37,18,DANGER,684,MID)
+		tx(game.last_error,451,37,18,DANGER,515,MID)
+		button("save_extras",976,12,143,36,"补写记录",1,16)
 	if game.notice_sec>0 and not game.overlay and game.page=="field" and game.phase=="ready":
 		rect(319,537,577,46,DEEP)
 		tx(game.notice,319,567,18,GOLD,577,MID)
@@ -69,6 +79,29 @@ func _draw() -> void:
 	if hit!=hovered:
 		hovered=hit
 		Input.set_default_cursor_shape(Input.CURSOR_POINTING_HAND if hit else Input.CURSOR_ARROW)
+
+func _save_prompt() -> void:
+	var saving=game.persistence
+	if saving.panel=="stay":
+		panel_box(420,15,760,64)
+		tx("未保存，进度已暂停",450,56,20,DANGER)
+		button("save_options",940,25,216,44,"处理存档",2)
+		return
+	_shade()
+	panel_box(405,246,790,405)
+	var confirm: bool=saving.panel=="confirm"
+	tx("放弃未保存的进度？" if confirm else "进度未能保存",450,319,32,DANGER)
+	tx("将回到上次保存的位置，未写入的操作会丢失。" if confirm else "本局已暂停。请检查磁盘空间与写入权限，再重试。",450,378,19,PAPER,700)
+	rule(450,409,700)
+	tx("上次成功保存",450,451,17,DIM)
+	tx(saving.last,450,494,20,GOLD,695)
+	if confirm:
+		button("save_cancel",450,548,255,58,"取消",1)
+		button("save_confirm",779,548,371,58,"放弃未保存进度并回标题",2)
+	else:
+		button("save_discard",450,548,286,58,"放弃未保存进度…",0)
+		button("save_stay",754,548,175,58,"留在本页",1)
+		button("save_again",947,548,203,58,"重试保存",2)
 
 func _alarms() -> void:
 	super._alarms()
@@ -83,7 +116,22 @@ func _alarms() -> void:
 	if game.phase=="ready" and (game.preview or b.unit(game.selected).code.begins_with("B")):
 		var predicted: Array=[]
 		if b.hazards.dragon and journey.front():
-			predicted=b.hazards._row_cells(b.hazards.target_rows(b))
+			var rows: Array=b.hazards.target_rows(b)
+			predicted=b.hazards._row_cells(rows)
+			var hero=b.unit(game.selected)
+			if hero and not hero.enemy and not hero.derived and hero.pos.y in rows:
+				var options:=Advice.exits(b,hero,rows)
+				var conflict:={}
+				for friend in b.units:
+					if friend!=hero:
+						for p in Advice.exits(b,friend,rows):
+							if options.has(p):conflict[p]=true
+				for p in options:
+					var col:=GOLD if conflict.has(p) else TEAL
+					tile(p,Color(col,.24),col,2.3)
+					stroked("争" if conflict.has(p) else str(options[p])+"步",game.table.screen(p),14,col)
+				panel_box(357,91,648,46)
+				tx("当前站位估算   /   "+hero.title+"   ·   两步内 %d 格   ·   可能争用 %d 格"%[options.size(),conflict.size()],372,121,16,PAPER,618,MID)
 		elif b.hazards.bells and journey.front():
 			predicted=b.hazards._column_cells(b.hazards._column(b,b.hazards.bells[0]))
 		for p in predicted:
@@ -100,11 +148,11 @@ func _alarms() -> void:
 					var delta: Vector2=game.table.screen(p,Vector3(0,0,0.44*side))-start
 					var span:=delta.normalized().orthogonal()*7
 					draw_polyline(PackedVector2Array([start+delta*0.72-span,start+delta,start+delta*0.72+span]),GOLD,2.2,true)
-		if alarm[0]:
+		if alarm[0] and alarm[2]!="龙息":
 			stroked("%s   %.1f 秒"%[alarm[2],maxi(0,alarm[1]-b.tick)/20.0],game.table.screen(alarm[0][floori(alarm[0].size()/2.0)])+Vector2(0,-26),18,PAPER)
 	for bell in b.hazards.bells:
 		if bell.stopped:
-			stroked("停钟  %.1f"%((bell.stopped-b.tick)/20.0),game.table.screen(bell.pos),18,GOLD)
+			stroked("停钟  %.2f"%((bell.stopped-b.tick)/20.0),game.table.screen(bell.pos),18,GOLD)
 	if b.boss_id and b.alive(b.boss_id) and (game.selected==b.boss_id or game.preview):
 		for y in 3:
 			for x in 10:
@@ -191,7 +239,7 @@ func _prepare_panel() -> void:
 			button("merge",X+108,623,102,42,"升三星" if spec.star==2 and state.full else "进阶",2 if can else 0,17,can)
 			button("sell",X+221,623,97,42,"解约 +%d"%[0,2,6,18][spec.star],3,15,state.army.size()>1)
 			var mirror: bool="R02" in state.relics and spec.cell!=""
-			button("bounty",X,675,152 if mirror else W,37,"悬赏中 · "+DB.name_of(code) if state.bounty==code else "悬赏 · "+DB.name_of(code),1 if state.bounty==code else 3,15)
+			button("bounty",X,675,152 if mirror else W,37,"招募悬赏中 · "+DB.name_of(code) if state.bounty==code else "招募悬赏 · "+DB.name_of(code),1 if state.bounty==code else 3,15)
 			if mirror:
 				button("mirror",X+164,675,154,37,"优先复制",1 if state.mirror==spec.id else 3,15)
 	else:
@@ -274,9 +322,9 @@ func _market() -> void:
 		rim(r,PAPER if hot else GILT if count else RULE)
 		rect(x,731,178,3,GOLD if count else DULL)
 		insignia(id,Vector2(x+25,766),18,TEAL if not count else GOLD)
-		tx(DB.name_of(id),x+47,774,18,PAPER,82,HORIZONTAL_ALIGNMENT_LEFT,1)
-		tx("3 金",x+105,774,17,GOLD if state.gold>=3 else DANGER,58,END)
-		tx(DB.ROLES[id],x+16,807,16,DIM)
+		tx(DB.name_of(id),x+47,774,18,PAPER,111,HORIZONTAL_ALIGNMENT_LEFT,1)
+		tx("3 金",x+112,807,16,GOLD if state.gold>=3 else DANGER,50,END)
+		tx(DB.ROLES[id],x+16,807,16,DIM,92)
 		rule(x+17,825,144)
 		if count:
 			tx("可进阶" if count>=2 else "已持有",x+16,857,15,TEAL if count>=2 else GOLD)
@@ -286,14 +334,45 @@ func _market() -> void:
 			tx(Roster.STATS[id][8],x+16,857,15,TEAL)
 	button("roll",976,731,220,48,"免费刷新" if state.free else "刷新    2 金",0,18)
 	button("lock",976,789,220,46,"已锁店   ·   解锁" if state.locked else "锁店至下一战",1 if state.locked else 0)
-	tx("悬赏   "+(DB.name_of(state.bounty) if state.bounty else "无"),976,864,16,GOLD,220,MID)
+	tx("招募悬赏   "+(DB.name_of(state.bounty) if state.bounty else "无"),976,864,16,GOLD,220,MID)
+
+func _shop_forecast() -> void:
+	var hit:=action_at(game.cursor)
+	var lines: Array=[]
+	var cell: String=Grid.label(game.hover_cell) if game.hover_cell!=Grid.NONE else ""
+	if hit=="roll":
+		lines=[("免费刷新" if state.free else "刷新 2 金")+"   /   "+Advice.cost(journey,0 if state.free else 2),"重抽整排，会取消锁定。招募悬赏只在免费新店保底。"]
+	elif hit=="lock":
+		lines=["锁店不花金币，空位也会保留。","锁定后，招募悬赏将顺延到下次免费新店。"]
+	elif hit.begins_with("buy:") or game.market_slot>=0:
+		var k: int=game.market_slot if game.market_slot>=0 else int(hit.get_slice(":",1))
+		if state.shop[k]:
+			lines=Advice.shop(journey,k,cell if game.drag_trade else "")
+			if not game.drag_trade:
+				var row: Array=Roster.STATS[state.shop[k]]
+				lines.append(row[8]+"   ·   "+row[9])
+	elif game.troop_slot and game.drag_trade and cell:
+		var u: Dictionary=journey.find(game.troop_slot)
+		lines=[DB.title(u)+"   →   "+cell,Advice.placement(journey,u.code,cell,u.id) if journey.legal_cell(cell) else "只能布阵在第 6～8 行"]
+	elif hit=="bounty":
+		lines=["招募悬赏免费指定，下一间免费新店首格保底。","付费刷新不会触发保底。锁店时顺延。"]
+	if lines:
+		var top:=131 if game.drag_trade else (480 if lines.size()>2 else 542)
+		panel_box(321,top,658,148 if lines.size()>2 else 86)
+		if lines.size()>2:wrap_text(lines[2],343,top+102,612,15,DIM,23)
+		tx(lines[0],343,top+34,17,GOLD,615)
+		tx(lines[1],343,top+65,16,PAPER,615)
 
 func _guide(compact: bool) -> void:
 	if compact and game.drawer!="hint":
-		button("drawer:hint",24,98,197,44,"战场提示  ＋",0)
+		var short: String=Advice.tutorial(journey,game.guide_step)[0] if _is_tutorial() else "战场提示"
+		button("drawer:hint",24,98,207,44,short+"  ＋",1,15)
 	else:
 		_hint(compact)
 	_inventory()
+
+func _is_tutorial() -> bool:
+	return state.node=="N1" and state.act==1 and not game.official and not game.skip_tips
 
 func _hint(compact: bool) -> void:
 	var info: Array=journey.encounter()
@@ -301,19 +380,14 @@ func _hint(compact: bool) -> void:
 	tx(info[0],43,138,23,PAPER,-1,HORIZONTAL_ALIGNMENT_LEFT,2)
 	rule(43,156,177)
 	var hint: String=info[6]
-	if state.node=="N1" and state.act==1 and state.contract==0 and not game.official and not game.skip_tips and state.roll==0:
-		if journey.copies("U01").size()>=3:
-			hint="选中盾卫，点右侧进阶。保留主人的位置和装备。"
-		elif not state.shop[0] and not state.shop[1]:
-			hint="将林哨拖到右翼 I7 高地，激活射手羁绊。也可点开战。"
-		else:
-			hint="红线是哨弩目标。盾卫放前排，远程上高地。" if game.guide_step==0 else "招募两张盾卫，比较防御和护卫分支。也能直接开战。"
+	if _is_tutorial():
+		hint=Advice.tutorial(journey,game.guide_step)[1]
 	elif state.act==1 and not game.skip_tips and state.node=="N2B":
 		hint="火祭覆盖九格。把远程分放两翼，避免多人一起被烧。"
 	elif state.act==1 and not game.skip_tips and state.node in ["N2A","N3"]:
-		hint="看刃鸦落点。选前排的护卫指令，再指定要保护的弩手。"
+		hint="看刃鸦落点。给前排下达护卫指令，再指定要保护的后排。"
 	wrap_text(hint,43,181,182,15,DIM,22)
-	if state.node=="N1" and state.act==1 and state.contract==0:
+	if state.node=="N1" and state.act==1 and not game.official:
 		button("intro_tip",43,260,176,32,"查看引导" if game.skip_tips else "跳过引导",3,15)
 	elif state.node=="B":
 		tx(["正面 10   /   侧面 100","停钟限时   5 秒","龙息   /   半血锁两行"][state.act-1],43,282,16,GOLD)
@@ -325,7 +399,7 @@ func _hint(compact: bool) -> void:
 	if compact:
 		button("drawer:hint",25,316,193,40,"收起提示",3)
 		return
-	var y:=338
+	var y:=381 if state.node=="B" else 338
 	for id in journey.links():
 		rect(24,y-24,135,34,Color("#0d2629de"))
 		diamond(42,y-7,5,TEAL)
@@ -356,14 +430,6 @@ func _inventory() -> void:
 		panel_box(762,324,437,108)
 		tx("拖动装备至团员，或点装备再点人",783,362,17,GOLD)
 		tx(item[1],783,403,16,PAPER)
-	elif hit.begins_with("buy:"):
-		var code: String=state.shop[int(hit.split(":")[1])]
-		var info_row: Array=Roster.STATS[code]
-		var x:=clampf(game.cursor.x-165,27,855)
-		panel_box(x,493,340,150)
-		tx(info_row[0]+"   ·   "+info_row[8],x+18,527,19,GOLD)
-		wrap_text(info_row[9],x+18,557,303,16,PAPER,23)
-		tx("点选招募   /   拖至场上直接部署",x+18,619,15,TEAL)
 	elif game.hover_cell!=Grid.NONE:
 		var p: Vector2i=game.hover_cell
 		var ground: String=game.sim.grid.at(p)
@@ -410,6 +476,7 @@ func _in_battle() -> void:
 	if done:
 		if not game.official:
 			_battle_strip()
+			if state.node=="B":button("notes",30,483,412,51,"首领复盘   ›",1,18)
 			button("trial",466,834,174,46,"战后试摆",1)
 			button("stats",833,834,107,46,"数据",0)
 			button("records",656,834,166,46,"全部战斗",0)
@@ -425,6 +492,60 @@ func _in_battle() -> void:
 	elif done:
 		label="再次试摆" if game.official else "点燃烽火" if state.last.win and state.act==3 and state.node=="B" else "选择战利品" if state.last.win else "重新布阵" if state.fire else "查看结局"
 	button("primary",1229,827,342,60,label,2,21)
+
+func _tactic_panel() -> void:
+	var first: bool=game.tactic_view==0
+	var index: int=state.act-1
+	var options: Array=[["两岸侧射","桥头坚守"],["两翼分兵","两翼斩首"],["错行留空","前排接战"]][index]
+	var text: Array=[
+		["近战自主牵制，远程突袭至侧射位，避免对正面甲板浪费火力。","近战坚守初始位置附近，给突袭射手留出河岸通路。若无法接敌，试着前移。"],
+		["拉开两翼，长射程团员坚守各自射线，其他人斩首。若反复复苏，试着对调两侧输出。","全员斩首靠近各自的钟。先查看哪侧先停钟，再把一名输出移到较慢的一翼。"],
+		["分散到三行，保留退路。选中主力打开战术预览，检查争用同一空格的队友。","近战自主承接随从，远程斩首。高魔抗和护盾能减轻来不及撤离时的损失。"]
+	][index]
+	_window("布阵参考    /    "+journey.encounter()[0],"按当前上阵顺序给出两套思路。位置和指令由你调整，不会自动改阵。")
+	for col in 2:
+		button("tactics:"+str(col),285+col*521,258,510,53,options[col],1 if col==game.tactic_view else 0,20)
+	wrap_text(text[game.tactic_view],291,353,1007,18,PAPER,28)
+	var rows: Array=journey.front()
+	for i in rows.size():
+		var u: Dictionary=rows[i]
+		var x:=285+521*(i%2)
+		var y:=410+78*floori(i/2.0)
+		var reach: int=Roster.STATS[u.code][5]
+		var cell: String=u.cell
+		var order:="C02"
+		if index==0:order="C04" if reach>1 else ("C00" if first else "C01")
+		elif index==1:
+			cell=["C6","H6","B6","I6","C7","H7","D7"][i]
+			if first and reach>=4:order="C01"
+		else:
+			cell=char(66+i)+str(6+i%3) if first else ["E6","F6","B7","I7","C8","H8","D6","G6"][i]
+			if not first and reach<3:order="C00"
+		panel_box(x,y,510,68,STORM)
+		tx(DB.title(u),x+18,y+43,18,GOLD,192)
+		tx(u.cell+"  →  "+cell,x+220,y+43,18,PAPER,121)
+		tx(Roster.COMMANDS[order],x+362,y+43,17,TEAL,130,END)
+	tx("换位会交换两个格子的成员。战后试摆可比较这次调整的效果。",290,768,16,DIM,994)
+
+func _notes() -> void:
+	var trial: bool=game.notes==game.changes and not game.notes.is_empty()
+	var tip: String="未改动正式阵容，可在备战时照此调整。" if trial else "东西按伤害来源格划分，移动时间按正式团员累加。点时间查看现场。"
+	_window("试摆调整" if trial else "首领复盘",tip)
+	if not game.notes:tx("战斗结束时尚无可回看的首领动作。",290,330,22,PAPER)
+	var base: int=game.note_page*5
+	for n in mini(5,game.notes.size()-base):
+		var line: Array=game.notes[base+n]
+		var y:=264+n*91
+		panel_box(284,y,1031,82,STORM)
+		var x:=310
+		if line[0]>=0:
+			button("revisit:"+str(line[0]),301,y+15,135,52,"%.2f 秒  ›"%(line[0]*.05),1)
+			x=458
+		tx(line[1],x,y+33,18,GOLD,1288-x)
+		tx(line[2],x,y+64,16,PAPER,1288-x)
+	if not trial and state.node=="B":button("tactics:0",658,735,272,46,"查看两种布阵",1)
+	if base>0:button("note_page:"+str(game.note_page-1),285,735,191,46,"上一页")
+	if game.notes.size()>base+5:button("note_page:"+str(game.note_page+1),1120,735,191,46,"下一页")
 
 func _battle_strip() -> void:
 	var b=game.sim
@@ -454,11 +575,14 @@ func _review_bar() -> void:
 	var b=game.sim
 	rect(0,776,1600,124,DEEP)
 	rule(0,776,1600,GOLD)
-	tx("战斗回看",27,822,21,GOLD)
-	tx("%.2f / %.2f 秒"%[b.tick/20.0,game.review_entry.tick/20.0],27,862,17,DIM)
+	var attempt: int=game.review_entry.get("opening",{}).get("attempt",0)
+	tx("回看"+("  ·  第 %d 次"%attempt if attempt else ""),27,822,18,GOLD)
+	var at: int=game.tape.cursor if game.dragging_time else b.tick
+	tx("%.2f / %.2f 秒"%[at/20.0,game.review_entry.tick/20.0],27,855,17,DIM)
+	if game.clock.paused:tx("第 %d 步"%at,27,882,14,TEAL)
 	buttons.timeline=Rect2(236,786,640,40)
-	meter(236,803,640,9,b.tick/float(maxi(1,game.review_entry.tick)),TEAL)
-	diamond(236+640*b.tick/float(maxi(1,game.review_entry.tick)),807,7,GOLD)
+	meter(236,803,640,9,at/float(maxi(1,game.review_entry.tick)),TEAL)
+	diamond(236+640*at/float(maxi(1,game.review_entry.tick)),807,7,GOLD)
 	button("seek:0",236,832,100,43,"开场",0,16)
 	button("jump_loss",344,832,161,43,"减员前 3 秒",0,16,game.review_loss>=0)
 	button("boss_jump",512,832,146,43,"首领预警",0,16,game.review_entry.node=="B" and game.review_entry.tick>=80)
@@ -501,7 +625,7 @@ func _summary() -> void:
 		impact="停钟 %d 次。"%b.hazards.stops
 		if b.hazards.closest_miss>=0:
 			impact+="最接近的一次晚了 %.2f 秒。"%(b.hazards.closest_miss/20.0)
-		impact+="两翼分开压血，停钟后 5 秒内击倒另一人。"
+		impact+=("试摆中查看「两翼分兵」，将长射程团员分至两翼坚守。" if b.tick>1300 or not won else "停钟后 5 秒内击倒另一人。")
 	elif b.hazards.dragon:
 		for e in b.events:
 			if e.key=="alert" and e.skill=="breath" and not b.unit(e.dst).derived:
@@ -535,6 +659,9 @@ func _summary() -> void:
 
 func _modal() -> void:
 	match game.overlay:
+		"scout":_scout()
+		"notes":_notes()
+		"tactics":_tactic_panel()
 		"settings":_settings()
 		"atlas":_atlas()
 		"stats":_statistics()
@@ -556,7 +683,8 @@ func _modal() -> void:
 			button("atlas",806,438,208,54,"远征图鉴")
 			button("home",586,506,428,58,"保存并返回标题")
 			button("quit",586,578,428,58,"保存并退出游戏")
-			tx("种子   %s    /    第 %d 战"%[state.get("seed",game.seed_text),state.get("journey",[]).size()],515,671,17,DIM,570,MID)
+			var number: int=state.get("history",[]).find(game.review_entry)+1 if game.replay_only else state.get("history",[]).size()+int(state.get("phase") in ["prep","combat"])
+			tx("种子   %s    /    第 %d 战"%[state.get("seed",game.seed_text),number],515,671,17,DIM,570,MID)
 		"map":
 			_route(state.stage)
 			_encounter(state.node,537,199,906,false)
@@ -593,7 +721,7 @@ func _manual() -> void:
 	_window("远征手册","前哨 → 岔路 → 事件或工坊 → 腹地 → 可选悬赏 → 营地 → 首领 → 下一幕")
 	var lines: Array=[
 		["胜负","75 秒内歼敌，首领战击倒首领即可，双钟须在 5 秒内同时停摆。失利扣一颗火种，火尽则远征结束。"],
-		["招募","购买契约进入待命区。直接拖至战场可立即上阵。悬赏让下次新店保底出现指定团员。"],
+		["招募","单击契约入待命，拖到空格直接上阵。招募悬赏保底下一间免费新店首格，锁店会顺延。"],
 		["进阶","同职业三人合一。二星选分支，三星继承主体分支。素材的装备自动入库。"],
 		["布阵","第 6～8 行为我方。可对调位置或拖到待命区。站上高地远程射程 +1，水中移动慢。"],
 		["指令","点己方角色下令。护卫或集火要再选一人。战后可免费试摆，比较不同战术。"],
@@ -664,9 +792,13 @@ func _paths() -> void:
 		if id not in new_links:
 			links.append(DB.LINKS[id][0])
 	_window("进阶 · "+DB.name_of(u.code),"保留主体站位、装备与有效指令。材料装备返还行囊。三星继承主体分支。")
+	var returned: Array[String]=[]
+	for part in ingredients:
+		for item in part.gear:returned.append(DB.name_of(item))
+	if returned:tx("返还行囊   "+"、".join(returned),289,732,16,TEAL,1012)
 	var summary: String="上阵人数  %d → %d    /    "%[journey.front().size(),journey.front().size()-loss]
 	summary+=("失去  "+"、".join(links)) if links else "羁绊不变"
-	summary+="    /    消耗 3 金并合成" if pending.slot>=0 else "    /    获得契约并合成" if pending.gift else ""
+	summary+="    /    "+Advice.cost(journey,3) if pending.slot>=0 else "    /    获得契约并合成" if pending.gift else ""
 	tx(summary,289,762,18,DANGER if links else TEAL)
 	if u.star==2:
 		panel_box(287,282,1024,421,STORM)
@@ -680,7 +812,7 @@ func _paths() -> void:
 		panel_box(x,282,499,421,STORM)
 		portrait_or_icon(i,u.code+("A" if i==0 else "B"),Vector2(x+86,363),66,TEAL if i==0 else GOLD)
 		tx(path[0],x+181,375,30,PAPER,-1,HORIZONTAL_ALIGNMENT_LEFT,2)
-		tx("二星   /   "+Roster.STATS[u.code][8],x+37,453,19,GOLD)
+		tx(Advice.ROLES[u.code][i]+"   /   "+Roster.STATS[u.code][8],x+37,453,19,GOLD)
 		wrap_text(path[1],x+37,502,419,20,PAPER,33)
 		button("branch:"+("A" if i==0 else "B"),x+37,599,425,62,"进阶为"+path[0],1,20)
 
@@ -728,7 +860,7 @@ func _boss_status() -> void:
 		tx("%d / %d"%[h.dragon.hp,h.dragon.max_hp],141,130,16,PAPER,178,END)
 		meter(43,144,276,7,float(h.dragon.hp)/h.dragon.max_hp,DANGER)
 		var next: int=posmod(100-b.tick,180)
-		tx("龙息将至    %.2f 秒"%((h.breath_due-b.tick)/20.0) if h.breath_due else ("狂怒 · 双行" if h.furious else "龙息")+"   %.1f 秒后锁行"%(next/20.0),43,189,16,GOLD if h.breath_due else DIM)
+		tx("撤离第 "+"、".join(h.breath_rows.map(func(y):return str(y+1)))+" 行" if h.breath_due else ("狂怒 · 双行" if h.furious else "龙息")+"   %.1f 秒后锁行"%(next/20.0),43,189,16,GOLD if h.breath_due else DIM)
 
 func _trial_deck() -> void:
 	rect(0,641,1226,259,DEEP)
@@ -843,7 +975,7 @@ func _camera_pad() -> void:
 					mark="火祭" if u.act=="E05" else "刃鸦落地"
 					due=u.due
 					break
-		var interval: String="   %.1f 秒"%((due-game.sim.tick)*.05) if due else ""
+		var interval: String="   %.2f 秒"%((due-game.sim.tick)*.05) if due else ""
 		rect(402,82,406,35,Color("#401916ef"))
 		diamond(423,99,7,GOLD)
 		tx(mark+interval+("    ·    暂停" if game.clock.paused else "    ·    降至 1×" if game.slow_active else ""),436,106,17,PAPER,354,MID,1)

@@ -20,6 +20,7 @@ var scorch_tick:=-100
 var toll_tick:=-100
 var furious:=false
 var pools: Array=[]
+var sprays: Array=[]
 
 func register(u: Unit) -> void:
 	if u.code in ["B02","B02E"]:
@@ -40,7 +41,9 @@ func stop(b,u: Unit) -> void:
 	stops+=1
 	if u.code=="B02":
 		west_due=0
-	b.record("alert",u.id,0,u.title+"停钟 · 5 秒内击倒另一人")
+	var peer: Unit=bells[1] if bells.size()>1 and bells[0]==u else bells[0]
+	b.record("alert",u.id,0,u.title+"停钟 · 5 秒内击倒另一人","",
+		{"stop_hp":peer.hp,"stop_shield":peer.shield(),"peer":peer.id})
 
 func resolve(b) -> bool:
 	if bells.size()==2:
@@ -54,7 +57,7 @@ func resolve(b) -> bool:
 				bell.revival=b.tick
 				bell.free_at=b.tick+1
 				bell.next_ai=b.tick
-				b.record("alert",bell.id,0,bell.title+"复苏 · 生命 +%d"%bell.hp)
+				b.record("alert",bell.id,0,bell.title+"复苏 · 生命 +%d"%bell.hp,"",{"revived":true})
 	if dragon and dragon.hp*2<dragon.max_hp:
 		furious=true
 	return dragon!=null and dragon.hp<=0
@@ -105,6 +108,22 @@ func target_rows(b) -> Array:
 		rows.append(next)
 	return rows
 
+static func exits(b,u,rows: Array) -> Dictionary:
+	var cells:={}
+	if not u or u.hp<=0 or u.enemy or u.derived or u.pos.y not in rows:return cells
+	var taken: Dictionary=b.occupied()
+	for d in Grid.DIRS:
+		var first: Vector2i=u.pos+d
+		if taken.has(first) or not b.grid.can_step(u.pos,first) or b._crosses_reserved_edge(u.pos,first):continue
+		if not first.y in rows:
+			cells[first]=1
+			continue
+		for v in Grid.DIRS:
+			var next: Vector2i=first+v
+			if not next.y in rows and not taken.has(next) and b.grid.can_step(first,next) and not cells.has(next):
+				cells[next]=2
+	return cells
+
 func _select_rows(b) -> void:
 	breath_rows=target_rows(b)
 	for v in b.targets(dragon,false):
@@ -112,9 +131,31 @@ func _select_rows(b) -> void:
 			v.next_ai=b.tick
 			v.movement_notes=""
 	breath_due=b.tick+36
+	var exposed: Array=[]
+	var available:={}
+	var owners:={}
+	var shared: Array=[]
+	for u in b.targets(dragon,false):
+		if u.derived or u.pos.y not in breath_rows:continue
+		exposed.append(u.id)
+		available[u.id]=[]
+		for cell in exits(b,u,breath_rows):
+			var label:=Grid.label(cell)
+			available[u.id].append(label)
+			if owners.has(cell) and label not in shared:shared.append(label)
+			owners[cell]=u.id
+	sprays.append({"start":b.tick,"rows":breath_rows.duplicate(),"exposed":exposed,"due":0,"safe":[],"trapped":[],
+		"exits":available,"shared":shared})
 	b.record("warning",dragon.id,0,"龙息锁定第 "+"、".join(breath_rows.map(func(n):return str(n+1)))+" 行 · 1.8 秒","breath")
 
 func _breath(b) -> void:
+	if sprays and sprays.back().start==b.tick-36:
+		var info: Dictionary=sprays.back()
+		info.due=b.tick
+		for id in info.exposed:
+			if not b.alive(id):continue
+			if b.unit(id).pos.y in breath_rows:info.trapped.append(id)
+			else:info.safe.append(id)
 	scorch_tick=b.tick
 	scorch_rows=breath_rows.duplicate()
 	for t in b.targets(dragon,false):
