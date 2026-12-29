@@ -1,0 +1,116 @@
+extends RefCounted
+
+const NONE := Vector2i(-1,-1)
+const DIRS := [Vector2i(-1,-1), Vector2i(0,-1), Vector2i(1,-1),
+	Vector2i(-1,0), Vector2i(1,0), Vector2i(-1,1), Vector2i(0,1), Vector2i(1,1)]
+const NAMES := {"ground":"平地","meadow":"草丛","hill":"高地","river":"河流","bridge":"桥面","wall":"石墙"}
+var tiles := {}
+var map_id: String
+
+func _init(id := "M02") -> void:
+	map_id = id
+	if id == "M01":
+		for s in ["B2","I2","B7","I7"]:
+			tiles[cell(s)] = "hill"
+		for s in ["C3","H3","C6","H6"]:
+			tiles[cell(s)] = "meadow"
+	else:
+		for s in ["D1","G1","D8","G8"]:
+			tiles[cell(s)] = "hill"
+		for y in [3,4]:
+			for x in 10:
+				tiles[Vector2i(x,y)] = "bridge" if x in [4,5] else "river"
+
+static func cell(s: String) -> Vector2i:
+	return Vector2i(s.unicode_at(0)-65, int(s.substr(1))-1)
+
+static func label(p: Vector2i) -> String:
+	return char(65+p.x) + str(p.y+1)
+
+static func dist(a: Vector2i, b: Vector2i) -> int:
+	return maxi(absi(a.x-b.x), absi(a.y-b.y))
+
+static func rank_cell(p: Vector2i) -> int:
+	return p.y*10 + p.x
+
+func at(p: Vector2i) -> String:
+	return tiles.get(p, "ground")
+
+func valid(p: Vector2i) -> bool:
+	return p.x >= 0 and p.x < 10 and p.y >= 0 and p.y < 8 and at(p) != "wall"
+
+func cost(p: Vector2i) -> int:
+	return 16 if at(p) == "river" else 8
+
+func radius(p: Vector2i, base: int) -> int:
+	return base + 1 if base >= 3 and at(p) == "hill" else base
+
+func can_step(p: Vector2i, q: Vector2i) -> bool:
+	if dist(p,q)!=1 or not valid(q):
+		return false
+	return p.x==q.x or p.y==q.y or (valid(Vector2i(p.x,q.y)) and valid(Vector2i(q.x,p.y)))
+
+# Supercover ray. Compare boundary times by cross multiplication, including corners.
+func sight(a: Vector2i, b: Vector2i) -> bool:
+	var d := (b-a).abs()
+	var step := (b-a).sign()
+	var p := a
+	var i := 0
+	var j := 0
+	while p != b:
+		var dx := (2*i+1)*d.y
+		var dy := (2*j+1)*d.x
+		var next := p
+		if dx <= dy:
+			next.x += step.x
+			i += 1
+		if dx >= dy:
+			next.y += step.y
+			j += 1
+		if not can_step(p, next):
+			return false
+		p = next
+	return true
+
+func in_range(a: Vector2i, b: Vector2i, r: int) -> bool:
+	return dist(a,b) <= r and sight(a,b)
+
+# Search a set of legal attack squares. Keep equal-cost solutions until the
+# destination and the lexicographically earliest full route have been decided.
+func route(start: Vector2i, goal: Vector2i, reach: int, occupied: Dictionary,
+		leash := NONE, bonus := true) -> Dictionary:
+	var max_r := reach + (1 if bonus and reach >= 3 else 0)
+	var open := [{"p":start,"g":0,"f":0,"path":[],"key":""}]
+	var best := {start: [0,""]}
+	var result := {}
+	var limit := 1000000
+	while not open.is_empty():
+		var at_index := 0
+		for i in range(1,open.size()):
+			if open[i].f < open[at_index].f:
+				at_index = i
+		var node: Dictionary = open.pop_at(at_index)
+		if node.f > limit:
+			break
+		var p: Vector2i = node.p
+		if best[p][1] != node.key:
+			continue
+		if in_range(p,goal,radius(p,reach) if bonus else reach):
+			if node.g < limit or rank_cell(p)<rank_cell(result.p) or (p==result.p and node.key < result.key):
+				result = node
+				limit = node.g
+			continue
+		for dir in DIRS:
+			var q: Vector2i = p + dir
+			if occupied.has(q) or (leash!=NONE and dist(leash,q)>1) or not can_step(p,q):
+				continue
+			var g: int = node.g + cost(q)
+			var f := g + maxi(0,dist(q,goal)-max_r)*8
+			if f>limit or (best.has(q) and best[q][0]<g):
+				continue
+			var key: String = node.key + char(40+rank_cell(q))
+			if best.has(q) and best[q][0]==g and best[q][1]<=key:
+				continue
+			best[q] = [g,key]
+			open.append({"p":q,"g":g,"f":f,"path":node.path+[q],"key":key})
+	return result

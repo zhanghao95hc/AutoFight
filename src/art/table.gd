@@ -1,0 +1,209 @@
+extends Node3D
+
+const Landscape = preload("res://src/art/landscape.gd")
+const Piece = preload("res://src/art/piece.gd")
+const Grid = preload("res://src/core/grid.gd")
+
+var camera := Camera3D.new()
+var landing_mark := MeshInstance3D.new()
+var land: Landscape
+var pieces := {}
+var grid: Grid
+var rotation_index := 0
+var zoom := 1.0
+var pan := Vector2.ZERO
+var ambient := 0.0
+var last_event := 0
+var active_map := ""
+var lift := 0.0
+var battle
+
+func _ready() -> void:
+	var world := WorldEnvironment.new()
+	var env := Environment.new()
+	env.background_mode=Environment.BG_COLOR
+	env.background_color=Color("#203e41")
+	env.ambient_light_source=Environment.AMBIENT_SOURCE_COLOR
+	env.ambient_light_color=Color("#b4d3ed")
+	env.ambient_light_energy=0.48
+	env.tonemap_mode=Environment.TONE_MAPPER_ACES
+	env.tonemap_exposure=0.81
+	env.ssao_enabled=true
+	env.ssao_radius=0.55
+	env.ssao_intensity=2.0
+	env.ssao_detail=0.7
+	world.environment=env
+	add_child(world)
+	var sun := DirectionalLight3D.new()
+	sun.rotation_degrees=Vector3(-46,-56,0)
+	sun.light_energy=1.40
+	sun.light_color=Color("#ffe2be")
+	sun.shadow_enabled=true
+	sun.directional_shadow_max_distance=50
+	sun.directional_shadow_mode=DirectionalLight3D.SHADOW_ORTHOGONAL
+	sun.shadow_bias=0.015
+	sun.shadow_normal_bias=0.38
+	sun.shadow_blur=1.2
+	add_child(sun)
+	var fill := DirectionalLight3D.new()
+	fill.rotation_degrees=Vector3(-24,137,0)
+	fill.light_energy=0.33
+	fill.light_color=Color("#cadfff")
+	add_child(fill)
+	add_child(camera)
+	camera.projection=Camera3D.PROJECTION_ORTHOGONAL
+	camera.far=48.0
+	camera.current=true
+	var slab:=BoxMesh.new()
+	slab.size=Vector3(0.92,0.012,0.92)
+	var mat:=StandardMaterial3D.new()
+	mat.shading_mode=BaseMaterial3D.SHADING_MODE_UNSHADED
+	mat.transparency=BaseMaterial3D.TRANSPARENCY_ALPHA
+	mat.albedo_color=Color("#eb491a90")
+	slab.material=mat
+	landing_mark.mesh=slab
+	landing_mark.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(landing_mark)
+	landing_mark.visible=false
+	align_camera()
+
+func align_camera() -> void:
+	var yaw := deg_to_rad(13.0+rotation_index*90.0)
+	var pitch := deg_to_rad(46)
+	var scale_px := (92.0 if rotation_index%2==0 else 80.0) * zoom
+	camera.size=900.0/scale_px
+	var view := Vector3(sin(yaw)*cos(pitch),sin(pitch),cos(yaw)*cos(pitch))
+	camera.position=view*26
+	camera.look_at(Vector3.ZERO, Vector3.UP)
+	camera.position += camera.basis.x*(184-pan.x)/scale_px + camera.basis.y*(16+pan.y)/scale_px
+
+func reset_camera() -> void:
+	rotation_index=0
+	pan=Vector2.ZERO
+	zoom=1.0
+	align_camera()
+
+func attach(sim) -> void:
+	grid = sim.grid
+	battle = sim
+	last_event=0
+	if active_map!=grid.map_id:
+		if land:
+			land.free()
+		active_map=grid.map_id
+		land=Landscape.new()
+		add_child(land)
+		land.build(grid)
+	for key in pieces.keys():
+		if not sim.by_id.has(key) or pieces[key].get_meta("code")!=sim.unit(key).code:
+			pieces[key].free()
+			pieces.erase(key)
+	for u in sim.units:
+		if not pieces.has(u.id):
+			var piece := Piece.new()
+			add_child(piece)
+			piece.build(u)
+			piece.set_meta("code",u.code)
+			pieces[u.id]=piece
+		var actor: Piece = pieces[u.id]
+		actor.position=pos(u.pos)
+		actor.facing=0 if u.enemy else PI
+		actor.last_guard=-100
+		actor.last_hit=-100
+		actor.last_swing=-100
+		actor.visible=true
+		actor.pose(u,sim.tick,Vector3.ZERO,ambient,1.0,false,false)
+
+func pos(p: Vector2i) -> Vector3:
+	return Landscape.world(p,grid)
+
+func screen(p: Vector2i, offset := Vector3.ZERO) -> Vector2:
+	return camera.unproject_position(pos(p)+offset)
+
+func project(p: Vector3) -> Vector2:
+	return camera.unproject_position(p)
+
+func cell_at(xy: Vector2) -> Vector2i:
+	var ray := camera.project_ray_origin(xy)
+	var dir := camera.project_ray_normal(xy)
+	# Resolve raised surfaces before the base plane.
+	for level in [0.18,0.04,0.0,-0.08]:
+		var hit: Vector3 = ray+dir*((level-ray.y)/dir.y)
+		var p := Vector2i(floori(hit.x+5.0),floori(hit.z+4.0))
+		if grid.valid(p) and is_equal_approx(pos(p).y,level):
+			return p
+	return Grid.NONE
+
+func pick(xy: Vector2, allies_only := false) -> int:
+	var best := 1.0
+	var id := 0
+	for u in battle.units:
+		if u.hp<=0 or (allies_only and u.enemy):
+			continue
+		var p := project(pieces[u.id].position)
+		var q := project(pieces[u.id].position+Vector3.UP)
+		var w := p.y-q.y
+		var d := Vector2((p.x-xy.x)/(w*0.52),(p.y-xy.y-w*0.55)/(w*0.83)).length()
+		if d<best:
+			best=d
+			id=u.id
+	if id:
+		return id
+	var cell := cell_at(xy)
+	for u in battle.units:
+		if u.hp>0 and u.pos==cell and (not allies_only or not u.enemy):
+			return u.id
+	return 0
+
+func update_pose(dt: float, time: float, active: bool, selected: int,
+		drag_id: int, hovered: Vector2i, preflight := -1.0) -> void:
+	ambient += dt
+	land.animate(ambient)
+	landing_mark.visible=false
+	while last_event < battle.events.size():
+		var e: Dictionary=battle.events[last_event]
+		last_event+=1
+		if e.key=="hit":
+			pieces[e.dst].last_hit=e.tick
+			if e.src:
+				pieces[e.src].last_swing=e.tick
+		if e.key=="guard":
+			pieces[e.src].last_guard=e.tick
+		if e.key=="shield" and e.src:
+			pieces[e.src].last_swing=e.tick
+	for u in battle.units:
+		var actor: Piece = pieces[u.id]
+		if u.hp>0 and u.code=="E04" and battle.tick<60:
+			var victim=battle.unit(u.target) if u.act=="leap" else battle.lock_target(u)
+			var location: Vector2i=battle.landing(u,victim)
+			if location!=Grid.NONE:
+				landing_mark.position=pos(location)+Vector3.UP*0.02
+				landing_mark.visible=true
+		var base := pos(u.pos)
+		var face := Vector3.ZERO
+		if u.id==drag_id and hovered!=Grid.NONE:
+			base = pos(hovered)+Vector3.UP*0.43
+		elif active:
+			var ratio := clampf((time-u.start)/maxf(u.due-u.start,1),0,1)
+			if u.act=="walk":
+				face=pos(u.dest)-base
+				base=base.lerp(pos(u.dest),ratio)+Vector3.UP*0.05*sin(ratio*PI)
+			elif u.act=="leap" and battle.alive(u.target):
+				var landing: Vector2i=battle.landing(u,battle.unit(u.target))
+				if landing!=Grid.NONE:
+					face=pos(landing)-base
+					var leap := clampf((ratio-0.32)/0.68,0,1)
+					if preflight>=0:
+						leap=preflight
+					base=base.lerp(pos(landing),leap)+Vector3.UP*1.65*sin(leap*PI)
+			elif battle.alive(u.target) and u.target!=u.id and u.act!="":
+				face=pos(battle.unit(u.target).pos)-base
+			elif battle.alive(u.focus):
+				face=pos(battle.unit(u.focus).pos)-base
+			if u.stun>time:
+				for e in battle.events.slice(maxi(0,battle.events.size()-30)):
+					if e.key=="guard" and e.dst==u.id:
+						face=pos(battle.unit(e.src).pos)-base
+		actor.position=base
+		face.y=0
+		actor.pose(u,time,face,ambient,dt,active,selected==u.id)
