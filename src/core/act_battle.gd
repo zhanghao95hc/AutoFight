@@ -15,26 +15,53 @@ var delayed: Array=[]
 var heals: Array=[]
 var impulses: Array=[]
 var _aid: Array=[]
+var hazards:=preload("res://src/core/encounters.gd").new()
+var coffin:=false
+var altar:=0
+var contract_count:=0
+var chorus:=0
+var constellations:=0
+var endgame_hero:=0
+var last_caster:=0
+var rewind_targets: Dictionary={}
+var seed_id:=0
+var has_flags:=false
+var reaction_depth:=0
+var reaction_count:=0
+var next_wave: Array=[]
+var pending_revival: Array=[]
+var broken_chain:=false
+const SECONDARY=["ember","reflect","burn","barrel","pool","follow","extra","ricochet","shatter","sacrifice","alchemy","skeleton","thaw"]
 
 func _init(data: Dictionary) -> void:
 	super(data)
+	seed_id=data.get("seed",0)
 	relics=data.get("relics",[])
 	links=data.get("links",[])
 	var members:=units.filter(func(u):return not u.enemy)
 	var gaps:=clampi(data.get("cap",5)-members.size(),0,5) if "R05" in relics else 0
 	var copy: Unit
 	for u in units:
+		hazards.register(u)
 		if u.code=="B01":
 			boss_id=u.id
 		if u.enemy:
 			continue
 		if u.branch:
 			u.title=DB.title(u)
-		if not copy or (u.branch=="" and copy.branch!="") or ((u.branch=="")==(copy.branch=="") and u.id==data.get("mirror",0)):
+		if not copy or u.star<copy.star or (u.star==copy.star and u.id==data.get("mirror",0)):
 			copy=u
 		if "I01" in u.gear:
 			u.max_hp+=120
 			u.armor+=28
+		if "I02" in u.gear:
+			u.resist+=32
+		if "I05" in u.gear:
+			u.atk+=20
+		if "I17" in u.gear:
+			has_flags=true
+		if "I19" in u.gear:
+			u.atk+=16
 		if "I03" in u.gear:
 			u.max_hp+=200
 		if "I04" in u.gear:
@@ -49,7 +76,19 @@ func _init(data: Dictionary) -> void:
 			u.armor+=18
 			u.resist+=18
 		u.max_hp=roundi(u.max_hp*(100+14*gaps+(18 if bond(u,"J02") else 0))/100.0)
-		u.atk=roundi(u.atk*(100+12*gaps)/100.0)
+		u.saved_attack=u.atk
+		u.base_bonus=12*gaps
+		if "R19" in relics:
+			if u.gear.size()==2:
+				u.base_bonus+=18
+			elif not u.gear:
+				u.armor+=15
+				u.resist+=15
+		if bond(u,"J06"):
+			u.mana(20)
+		u.atk=roundi(u.atk*(100+u.base_bonus)/100.0)
+		if "R22" in relics and u.pos.y==5:
+			u.grant("R22",roundi(u.max_hp*0.2),120)
 		u.hp=u.max_hp
 		if bond(u,"F01"):
 			u.grant("F01",roundi(u.max_hp*0.15),160)
@@ -59,6 +98,7 @@ func _init(data: Dictionary) -> void:
 	if copy and "R02" in relics:
 		_spawn(copy,copy.code,copy.pos)
 	_adjacent=_proximity()
+	_update_auras()
 
 func bond(u: Unit,key: String) -> bool:
 	return not u.derived and key in links and u.code in DB.LINKS[key][1]
@@ -86,33 +126,49 @@ func _pet(owner: Unit,code: String) -> Unit:
 	return null
 
 func _spawn(owner: Unit,code: String,p: Vector2i) -> void:
-	var slot:=_open_near(p)
-	if slot==Grid.NONE or units.filter(func(u):return u.derived and u.hp>0).size()>=8:
-		record("alert",owner.id,0,"召唤失败 · 无可用空位")
+	if code=="S02":
+		var maximum:=5 if owner.code=="U11" and owner.branch=="A" else 3
+		if units.filter(func(u):return u.owner==owner.id and u.code==code and u.hp).size()>=maximum:
+			record("alert",owner.id,0,"骨卒已达个人上限")
+			return
+	var slot:=p if code=="S04" and not occupied().has(p) else _open_near(p)
+	if slot==Grid.NONE or units.filter(func(u):return u.enemy==owner.enemy and u.derived and u.hp>0).size()>=8:
+		record("alert",owner.id,0,"召唤失败 · 无可用空位" if slot==Grid.NONE else "召唤失败 · 达到衍生物上限")
 		return
 	var twin:=code==owner.code
 	summons+=1
-	var pet:=Unit.new({"id":summons,"code":code,"cell":Grid.label(slot),"owner":owner.id,"copy":twin,"branch":owner.branch if twin else ""},100)
+	var pet:=Unit.new({"id":summons,"code":code,"cell":Grid.label(slot),"owner":owner.id,"copy":twin,"enemy":owner.enemy,"star":owner.star if twin else 1,"branch":owner.branch if twin else ""},100)
 	var hp_factor:=0.6
 	var power:=0.6
 	if code=="S01":
 		hp_factor=0.65*(1.6 if owner.branch=="A" else 1.0)
 		power=0.55
+	elif code=="S02":
+		hp_factor=0.32
+		power=0.45
+	elif code=="S04":
+		hp_factor=0.30
+		power=0.50
 	elif code=="S03":
 		hp_factor=0.38
 		power=0.48
 	else:
 		pet.title="镜·"+owner.title
+	if code in ["S01","S02","S03"]:
+		hp_factor*=1.0+(0.2 if bond(owner,"J05") else 0.0)+(0.15 if "I12" in owner.gear else 0.0)
+		if "I12" in owner.gear:
+			power*=1.35
 	pet.hp=roundi(owner.max_hp*hp_factor)
 	pet.max_hp=pet.hp
-	pet.atk=roundi(owner.atk*power)
+	pet.atk=roundi((owner.atk if not owner.saved_attack else owner.saved_attack*(100+owner.base_bonus)/100.0)*power)
+	pet.saved_attack=pet.atk
 	pet.free_at=tick+1
 	units.append(pet)
 	by_id[pet.id]=pet
 	record("spawn",owner.id,pet.id,owner.title+"召出"+pet.title,code)
 	if code=="S01" and owner.branch=="A":
 		for v in targets(pet,false):
-			if Grid.dist(slot,v.pos)==1 and v.code!="B01":
+			if Grid.dist(slot,v.pos)==1 and not v.code.begins_with("B"):
 				v.taunt_id=pet.id
 				v.taunt_end=tick+20
 
@@ -124,10 +180,20 @@ func _on_guard(g: Unit,_t: Unit) -> void:
 			_heal(g,v,roundi(v.max_hp*0.12))
 
 func _movement(u: Unit) -> Dictionary:
-	var swift:=bond(u,"F02")
-	var stride:=7 if swift else 8
-	var water:=stride if "I14" in u.gear else (13 if swift else 16)
-	return {"stride":stride,"water":water}
+	var speed:=25 if bond(u,"F02") else 0
+	if "I13" in u.gear:
+		speed+=15
+	if artifact(u,"R15") and tick<120:
+		speed+=35
+	if u.slow>tick:
+		speed-=u.slow_pct
+	var factor:=100+clampi(speed,-50,100)
+	var stride:=ceili(800.0/factor)
+	var water:=stride if "I14" in u.gear or artifact(u,"R22") else ceili(1600.0/factor)
+	var rules:={"stride":stride,"water":water}
+	if hazards.breath_due and not u.enemy and not u.derived and u.pos.y not in hazards.breath_rows:
+		rules.avoid_rows=hazards.breath_rows
+	return rules
 
 func _move_cost(u: Unit,q: Vector2i) -> int:
 	var move:=_movement(u)
@@ -135,7 +201,16 @@ func _move_cost(u: Unit,q: Vector2i) -> int:
 
 func _period(u: Unit) -> int:
 	var haste: int=(22 if "I06" in u.gear else 0)+(25 if u.haste>tick else 0)
-	return ceili(100.0*u.period/(100+haste))
+	if "I07" in u.gear:
+		haste+=4*mini(8,u.swings)
+	if artifact(u,"R15"):
+		haste+=35 if tick<120 else (-15 if tick<180 else 0)
+	for expiry in [u.glove_until,u.execution_until]:
+		if expiry>tick:
+			haste+=30
+	if u.fury_until>tick:
+		haste+=50
+	return ceili(100.0*u.period/(100+clampi(haste,-50,100)))
 
 func _skill_range(u: Unit) -> int:
 	return Roster.STATS[u.code][5]+(1 if u.code=="U04" and u.branch=="A" else 0)
@@ -149,14 +224,14 @@ func _rank(u: Unit, v: Unit, route: Dictionary, flank: bool) -> Array:
 	if u.taunt_id==v.id:
 		priority=-10000
 	elif u.cmd=="C02":
-		priority=-5000 if v.code=="B01" else -float(v.atk)/v.period
-	elif u.cmd=="C03":
+		priority=-5000 if v.code.begins_with("B") else -float(v.atk)/v.period
+	elif u.cmd=="C03" or u.code=="E10":
 		priority=float(v.hp)/v.max_hp-(0.099999 if v.id==u.focus else 0.0)
 	elif u.cmd=="C06" and alive(u.ward):
 		priority=-1 if v.id==unit(u.ward).last_focus else 0
 	elif flank:
 		priority=-3 if v.code=="B01" else (-2 if v.reach>=3 else (-1 if v.pos.y<2 else 0))
-	elif u.code=="B01":
+	elif u.code.begins_with("B"):
 		priority=d
 	elif v.id==u.focus and u.blocked<20:
 		priority=-1
@@ -187,9 +262,13 @@ func plan(u: Unit,taken: Dictionary) -> Dictionary:
 	for t in enemies:
 		rules.flank=rush and t.code=="B01"
 		var loc: Dictionary={}
-		if u.code in ["B01","S03"]:
-			if Grid.dist(u.pos,t.pos)>u.reach or (u.code=="B01" and not grid.sight(u.pos,t.pos)):
+		if score and _rank(u,t,{"g":0},rush)>=score:
+			continue
+		if u.code.begins_with("B") or u.code=="S03":
+			if Grid.dist(u.pos,t.pos)>u.reach or (u.code.begins_with("B") and not grid.sight(u.pos,t.pos)):
 				continue
+			loc={"path":[],"g":0}
+		elif (not rules.flank or u.pos.y<=2) and grid.in_range(u.pos,t.pos,grid.radius(u.pos,u.reach)):
 			loc={"path":[],"g":0}
 		else:
 			loc=grid.route(u.pos,t.pos,u.reach,taken,leash,true,rules)
@@ -204,6 +283,9 @@ func plan(u: Unit,taken: Dictionary) -> Dictionary:
 		if home:
 			return {"focus":0,"path":home.path,"reason":"返回锚点"}
 	return best
+
+func _avoid(u: Unit,taken: Dictionary) -> Vector2i:
+	return hazards.avoid(self,u,taken)
 
 func _decide() -> void:
 	for u in units:
@@ -244,6 +326,9 @@ func _schedule(u: Unit) -> void:
 					_queue(u,t,180,"smash")
 					impulses.append([t,Vector2i.DOWN,1])
 		return
+	if u.code in hazards.ACTIONS or u.code.begins_with("B"):
+		hazards.schedule(self,u)
+		return
 	if tick<maxi(u.silenced,u.stun):
 		return
 	if u.code=="E05" and tick>=80 and (tick-80)%140==0:
@@ -269,7 +354,14 @@ func _record_move(u: Unit) -> void:
 		u.old_pos=u.pos
 
 func _arrivals() -> void:
+	for u in units:
+		if u.hp and u.act=="walk" and u.due==tick:
+			u.walked=mini(3,u.walked+1)
 	super._arrivals()
+	if tick==200 and "R04" in relics:
+		_rewind()
+	if has_flags:
+		_update_auras()
 	for u in units:
 		_record_move(u)
 
@@ -284,13 +376,13 @@ func _wounded(u: Unit) -> Array:
 	return units.filter(func(v):return v.hp>0 and v.enemy==u.enemy and v.hp<v.max_hp)
 
 func _can_charge(u: Unit, options: Array) -> bool:
-	if not u.hold or u.code not in ["U02","U03","U04","U07","U08","U10"]:
+	if not u.hold or u.code not in ["U02","U03","U04","U07","U08","U09","U10"]:
 		return true
 	if u.charge_since<0:
 		u.charge_since=tick
 	if tick-u.charge_since>=40 or targets(u,false).size()<=1:
 		return true
-	if u.code in ["U07","U08"]:
+	if u.code in ["U07","U08","U09"]:
 		for v in options:
 			var center: Vector2i=u.mark if u.code=="U08" else v.pos
 			if targets(u,false).filter(func(t):return Grid.dist(t.pos,center)<=1).size()>=2:
@@ -306,6 +398,8 @@ func _can_charge(u: Unit, options: Array) -> bool:
 	return options.size()>=2
 
 func _try_cast(u: Unit) -> bool:
+	if u.root_until>tick and u.code=="U05":
+		return false
 	if u.cap==0 or u.mp<u.cap or tick<maxi(u.silenced,u.next_skill):
 		return false
 	if _rush(u) and boss_id and u.pos.y>2 and u.code not in ["U01","U06"]:
@@ -339,13 +433,13 @@ func _try_cast(u: Unit) -> bool:
 					options.append(t)
 					if not chosen or t.id==u.focus:
 						chosen=t
-			if u.hold and u.code in ["U03","U07"]:
+			if u.hold and u.code in ["U03","U07","U09"]:
 				var most: Array=[]
 				for t in options:
 					var count:=0
 					var dir: Vector2i=(t.pos-u.pos).sign()
 					for v in targets(u,false):
-						if (u.code=="U07" and Grid.dist(t.pos,v.pos)<=1) or (u.code=="U03" and v.pos in [t.pos,t.pos+dir,t.pos+dir*2] and grid.sight(t.pos,v.pos)):
+						if (u.code in ["U07","U09"] and Grid.dist(t.pos,v.pos)<=1) or (u.code=="U03" and v.pos in [t.pos,t.pos+dir,t.pos+dir*2] and grid.sight(t.pos,v.pos)):
 							count+=1
 					var score:=[-count,int(t.id!=u.focus),Grid.rank_cell(t.pos)]
 					if not most or score<most:
@@ -358,11 +452,13 @@ func _try_cast(u: Unit) -> bool:
 	return false
 
 func _legal_release(u: Unit) -> bool:
+	if u.act in hazards.ACTIONS:
+		return true
 	if u.act in ["U06","U08","U10","E05"]:
 		return true
 	if u.act=="U05":
 		return alive(u.target) and Grid.dist(unit(u.target).pos,u.pos)<=4
-	if u.act in ["U03","U04","U07"]:
+	if u.act in ["U03","U04","U07","U09","U11","U12"]:
 		return alive(u.target) and grid.in_range(u.pos,unit(u.target).pos,_skill_range(u))
 	if u.code=="S03":
 		return alive(u.target) and Grid.dist(unit(u.target).pos,u.pos)<=4
@@ -373,27 +469,52 @@ func _grant(u: Unit,t: Unit,pct: int) -> void:
 	t.grant(str(u.id),amount,tick+100)
 	record("shield",u.id,t.id,u.title+"施盾 → "+t.title+" +"+str(amount),u.code)
 
-func _heal(u: Unit,v: Unit,amount: int) -> void:
-	heals.append([u,v,roundi(amount*(1.30 if "I11" in u.gear else 1.0))])
+func _heal(u: Unit,v: Unit,amount: int,kind:="heal") -> void:
+	var boost: int=(30 if "I11" in u.gear else 0)+(20 if bond(u,"J05") else 0)
+	heals.append([u,v,roundi(amount*(100+boost)/100.0),kind])
 
 func _cleanse(u: Unit) -> void:
 	u.taunt_id=0
+	u.root_until=0
+	u.frost=0
+	u.frost_source=0
+	u.slow=0
+	u.cuts=0
+	u.cracked=0
 	u.sunder=0
 	u.stun=0
 	u.silenced=0
 	u.burns.clear()
 
-func _control(t: Unit,kind: String,steps: int) -> void:
-	if kind=="silence":
-		if t.code=="B01":
-			return
-		t.silenced=maxi(t.silenced,tick+steps)
-		if t.act.begins_with("E") or t.act=="stab":
-			_cancel(t,"沉默")
-	else:
-		t.stun=maxi(t.stun,tick+(ceili(steps*0.5) if t.code=="B01" else steps))
-		_cancel(t,"眩晕")
-	record("control",0,t.id,t.title+("被沉默" if kind=="silence" else "被击晕"))
+func _control(t: Unit,kind: String,steps: int,src:=0) -> void:
+	if not t.hp:
+		return
+	if kind in ["silence","freeze"] and "I02" in t.gear and not t.parried:
+		t.parried=true
+		record("alert",t.id,t.id,"钟楼披肩抵消控制")
+		return
+	match kind:
+		"silence":
+			if t.code.begins_with("B"):
+				return
+			t.silenced=maxi(t.silenced,tick+steps)
+			if t.act.begins_with("E") or t.act.begins_with("U") or t.act=="stab":
+				_cancel(t,"沉默")
+		"root":
+			t.root_until=maxi(t.root_until,tick+steps)
+			if t.act in ["walk","U05"]:
+				_cancel(t,"定身")
+		"slow":
+			t.slow_pct=35 if src==0 else src
+			t.slow=tick+steps
+		_:
+			var expiry:=tick+(ceili(steps*0.5) if t.code.begins_with("B") else steps)
+			t.stun=maxi(t.stun,expiry)
+			if kind=="freeze":
+				t.frost=maxi(t.frost,expiry)
+				t.frost_source=src
+			_cancel(t,"控制")
+	record("control",0,t.id,t.title+"受到"+{"freeze":"冻结","stun":"眩晕","slow":"减速","root":"定身","silence":"沉默"}[kind])
 
 func _flames(u: Unit,center: Vector2i, power: int, act: String, burn: bool) -> void:
 	for v in targets(u,false):
@@ -405,16 +526,10 @@ func _flames(u: Unit,center: Vector2i, power: int, act: String, burn: bool) -> v
 			v.burns.clear()
 		_queue(u,v,power,act)
 		if burn:
-			var enhanced:=u.code=="U07" and u.branch=="A"
-			var damage:=u.atk*(55 if enhanced else 30)
-			v.burns[u.id]={"src":u.id,"amount":damage,"left":4 if enhanced else 3,
-				"next":tick+20,"origin":u.pos}
-			if v.burns.size()>2:
-				var weak: int=u.id
-				for k in v.burns:
-					if v.burns[k].amount<v.burns[weak].amount:
-						weak=k
-				v.burns.erase(weak)
+			ignite(u,v)
+	blast(u,center)
+
+func blast(u: Unit,center: Vector2i) -> void:
 	var chain: Array=[]
 	for p in grid.tiles:
 		if grid.at(p)=="barrel" and Grid.dist(center,p)<=1:
@@ -451,8 +566,16 @@ func _pierce(u: Unit, p: Vector2i, dir: Vector2i, repeat: bool) -> void:
 					v.sunder=tick+100
 				var pct:=220 if i==0 else 120
 				_queue(u,v,roundi(pct*0.6) if repeat else pct,"U03")
+				_hits.back().piercing=not repeat and u.star==3
 
 func _after_attack(u: Unit,t: Unit) -> void:
+	u.swings+=1
+	if u.walked>=3 and "I05" in u.gear:
+		u.walked=0
+		_queue(u,t,80,"extra")
+	if "I09" in u.gear and u.swings%3==0:
+		ignite(u,t)
+		blast(u,t.pos)
 	if u.first_hit and bond(u,"F02"):
 		u.mana(15)
 	if bond(u,"J03"):
@@ -473,6 +596,9 @@ func _after_attack(u: Unit,t: Unit) -> void:
 func _release(u: Unit) -> void:
 	var act:=u.act
 	var t:=unit(u.target)
+	if act in hazards.ACTIONS:
+		hazards.release(self,u)
+		return
 	if act in ["attack","stab","E02","E03"]:
 		super._release(u)
 		if act=="attack":
@@ -485,28 +611,39 @@ func _release(u: Unit) -> void:
 		u.mp=5 if "I08" in u.gear else 0
 		u.next_skill=tick+30
 		u.free_at=tick+6
+		u.surge_count=0
+		u.spell_hits.clear()
+		_successful_cast(u)
 	if u.first_hit and bond(u,"F02") and act in ["U04","U05"]:
 		u.mana(15)
 		u.first_hit=false
 	match act:
 		"U01":
 			_grant(u,u,400)
+			if u.star==3:
+				for ally in units:
+					if ally!=u and not ally.enemy and ally.hp and Grid.dist(u.pos,ally.pos)==1:
+						_grant(u,ally,150)
 			for v in targets(u,false):
-				if v.code!="B01" and grid.in_range(u.pos,v.pos,1):
+				if not v.code.begins_with("B") and grid.in_range(u.pos,v.pos,1):
 					_taunts.append(Vector2i(u.id,v.id))
 			if u.branch=="B":
 				var friend:=unit(u.ward) if u.cmd=="C05" and alive(u.ward) else _weakest(units.filter(func(v):return v!=u and not v.enemy and v.hp>0))
 				if friend:
 					_grant(u,friend,300)
 		"U02":
+			var hits:=0
 			for v in targets(u,false):
 				if grid.in_range(u.pos,v.pos,1):
+					hits+=1
 					_queue(u,v,160,act)
 					if v==t and u.branch=="A":
 						_queue(u,v,120,act)
 						_aid.append([v,"stun",15])
 			if u.branch=="B":
 				u.combo_until=tick+80
+			if u.star==3:
+				_heal(u,u,roundi(u.max_hp*mini(hits,4)*0.05))
 		"U03":
 			var dir:=(t.pos-u.pos).sign()
 			_pierce(u,t.pos,dir,false)
@@ -528,6 +665,8 @@ func _release(u: Unit) -> void:
 				var prior:=u.pos
 				u.pos=q
 				_queue(u,t,210,act)
+				if u.star==3 and t.hp*10<4*t.max_hp:
+					_queue(u,t,100,"execute")
 				if u.branch=="A":
 					_aid.append([t,"silence",40])
 				elif u.branch=="B":
@@ -539,6 +678,10 @@ func _release(u: Unit) -> void:
 			var first:=_weakest(wounded)
 			if first:
 				_heal(u,first,roundi(u.atk*2.6))
+				if u.star==3:
+					first.pulse_by=u.id
+					first.pulse_at=tick+20
+					first.pulse_left=3
 				if u.branch=="B":
 					_cleanse(first)
 					wounded.erase(first)
@@ -551,6 +694,9 @@ func _release(u: Unit) -> void:
 		"E05":
 			_flames(u,u.mark,130,act,true)
 		"U08":
+			if u.star==3:
+				hazards.pools.append({"p":u.mark,"left":3,"next":tick+20,"power":50,"src":u})
+				blast(u,u.mark)
 			if bond(u,"F03"):
 				_flames(u,u.mark,180,act,false)
 			for v in targets(u,false):
@@ -569,19 +715,47 @@ func _release(u: Unit) -> void:
 					_heal(u,pet,pet.max_hp)
 				else:
 					_spawn(u,"S03",u.pos)
+		"U09":
+			for v in targets(u,false):
+				if Grid.dist(t.pos,v.pos)<=1:
+					_queue(u,v,135,act)
+					if u.star==3:
+						v.cracked=tick+100
+					_aid.append([v,"freeze",50 if u.branch=="A" and t==v else 20,u.id if u.branch=="B" else 0])
+		"U11":
+			_queue(u,t,120,act)
+			for i in (3 if u.branch=="A" else 2):
+				_spawn(u,"S02",t.pos)
+			if u.star==3:
+				for v in units:
+					if v.code=="S02" and not v.enemy and v.hp:
+						v.wrath=tick+100
+						v.atk=roundi(v.saved_attack*1.3)
+		"U12":
+			_queue(u,t,180+roundi(200.0*(t.max_hp-t.hp)/t.max_hp),act)
+			if u.star==3:
+				for v in targets(u,false):
+					if v!=t and Grid.dist(t.pos,v.pos)<=1:
+						_queue(u,v,roundi(0.7*(180+200.0*(v.max_hp-v.hp)/v.max_hp)),"reap")
+						break
 		"U10":
+			var hits:=0
 			for v in targets(u,false):
 				if Grid.dist(u.pos,v.pos)<=2:
 					_queue(u,v,125,act)
+					hits+=1
 					impulses.append([v,(u.pos-v.pos).sign(),1])
 					if u.branch=="A":
 						_aid.append([v,"silence",30])
+			if u.star==3 and hits:
+				_heal(u,u,roundi(u.max_hp*mini(4,hits)*0.06))
 			if u.branch=="B":
 				for v in units:
 					if not v.enemy and v.hp>0 and Grid.dist(u.pos,v.pos)<=2:
 						_grant(u,v,180)
 
 func _commit_actions() -> void:
+	hazards.terrain(self)
 	for part in delayed:
 		if part[0]==tick:
 			_pierce(part[1],part[2],part[3],true)
@@ -609,11 +783,21 @@ func _queue(u: Unit, v: Unit, power: int, act: String, vulnerability:=0) -> void
 func _damage(u: Unit,v: Unit,h: Dictionary) -> int:
 	if h.act=="ember":
 		return roundi(v.max_hp*0.04)
+	if h.act=="execute":
+		return roundi(h.raw/100.0)
 	var bonus:=0
+	if h.act not in SECONDARY:
+		if ("I19" in u.gear or u.code=="E10") and v.hp*100<v.max_hp*35:
+			bonus+=30
+		if bond(u,"J04") and v.focus!=u.id:
+			bonus+=25
+		if bond(u,"J06") and (v.burns or v.frost>tick):
+			bonus+=15
 	var reduction:=40 if v.fortify>tick else 0
-	var magic: bool=h.act in ["U07","U10","E05","burn","reflect","barrel"] or (h.act=="U08" and bond(u,"F03"))
+	var magic: bool=h.act in ["U07","U09","U10","U11","E05","burn","reflect","barrel","west","E08","E13","breath","pool","alchemy","shatter","skeleton","thaw","flare"] or (h.act=="U08" and bond(u,"F03"))
 	var d:=Grid.dist(h.origin,v.pos)
-	if h.act not in ["burn","reflect","barrel"]:
+	h.magic=magic
+	if h.act not in SECONDARY:
 		if d>=4 and artifact(u,"R16"):
 			bonus+=30
 		if d>=4 and u.code=="U04" and u.branch=="A":
@@ -624,7 +808,9 @@ func _damage(u: Unit,v: Unit,h: Dictionary) -> int:
 		reduction+=20
 	if artifact(v,"R08") and tick-v.stationary>=40 and v.act!="walk":
 		reduction+=22
-	var armor:=v.resist if magic else v.armor-(30 if v.sunder>tick else 0)
+	var armor:=v.resist-(25 if v.cracked>tick else 0) if magic else v.armor-(30 if v.sunder>tick else 0)-(8*v.cuts if v.immune_until>tick else 0)
+	if armor>0 and h.get("piercing",false):
+		armor=roundi(armor*0.5)
 	var raw: float=h.raw*(100+bonus)*(100+h.vuln)*(100-mini(80,reduction))/(1000000.0*(100+clampi(armor,-50,200)))
 	if v.code=="B01":
 		boss_total+=roundi(raw)
@@ -637,7 +823,30 @@ func _damage(u: Unit,v: Unit,h: Dictionary) -> int:
 	return maxi(1,roundi(raw))
 
 func _reactions(u: Unit,v: Unit,h: Dictionary,lost: int) -> void:
-	if h.act in ["ember","burn","barrel","reflect","ricochet","follow","extra"] or lost==0:
+	if not u or h.act in SECONDARY:
+		return
+	if h.act=="attack" and "I15" in u.gear:
+		v.cuts=mini(4,v.cuts+1) if v.immune_until>tick else 1
+		v.immune_until=tick+80
+	if h.act==u.code and not u.enemy:
+		if not u.spell_hits.has(v.id):
+			u.spell_hits[v.id]=true
+			if "I10" in u.gear:
+				_aid.append([v,"slow",60])
+			elif u.code=="U04" and u.star==3:
+				_aid.append([v,"slow",40,30])
+			if u.spell_hits.size()==3 and u.code in ["U02","U03","U04","U07","U08","U09","U10"] and artifact(u,"R25"):
+				u.tempo_until=tick+80
+				_update_auras()
+				u.mana(15)
+	if v.frost>tick and v.last_thaw<=tick and artifact(u,"R09") and (h.act=="U07" or (h.act=="U08" and bond(u,"F03"))):
+		if v.stun==v.frost:
+			v.stun=0
+		v.frost=0
+		v.frost_source=0
+		v.last_thaw=tick+20
+		_queue(u,v,160,"shatter")
+	if not lost:
 		return
 	if tick>=v.next_gain:
 		v.mana(5)
@@ -645,22 +854,46 @@ func _reactions(u: Unit,v: Unit,h: Dictionary,lost: int) -> void:
 	var life:=18 if "I04" in u.gear else 0
 	if bond(u,"J02") and u.hp*2<u.max_hp:
 		life+=15
+	if u.fury_until>tick:
+		life+=35
 	if life:
-		_heal(u,u,roundi(lost*life/100.0))
+		_heal(u,u,roundi(lost*life/100.0),"drain")
+	if h.act in ["U12","reap"] and u.branch=="B":
+		_heal(u,u,roundi(lost*0.65),"drain")
 	var spines: int=(25 if "I03" in v.gear else 0)+(20 if artifact(v,"R13") else 0)
+	if v.code=="E11" and not h.magic:
+		spines+=20
 	if spines:
 		_queue(v,u,100,"reflect")
 		_hits.back().raw=lost*spines
 
 func _apply() -> void:
+	reaction_count=0
+	reaction_depth=0
+	while true:
+		reaction_depth+=1
+		reaction_count+=_hits.size()+heals.size()
+		if reaction_depth>8 or reaction_count>512:
+			broken_chain=true
+			push_error("Reaction limit at seed %d step %d : %s"%[seed_id,tick,_hits])
+			_hits.clear()
+			heals.clear()
+			break
+		_apply_wave()
+		if not _hits and not heals:
+			break
+
+func _apply_wave() -> void:
 	var killer: Dictionary={}
-	while _hits:
+	if _hits:
 		var batch:=_hits
 		_hits=[]
 		batch.sort_custom(func(a,b):return [a.src,a.order,a.dst,a.sequence]<[b.src,b.order,b.dst,b.sequence])
 		for h in batch:
 			var u:=unit(h.src)
 			var v:=unit(h.dst)
+			if v.stopped or v.death>=0:
+				continue
 			var damage:=_damage(u,v,h)
 			var hp:=v.hp
 			var shield:=v.shield()
@@ -668,23 +901,15 @@ func _apply() -> void:
 			var lost:=hp-v.hp
 			if u and h.act!="barrel":
 				u.damage+=lost
-			var attack: String={"smash":"砸地","barrel":"油桶","burn":"燃烧","follow":"连击","extra":"追箭","reflect":"反伤","ricochet":"弹射"}.get(h.act,action_title(h.act))
+			var attack: String={"execute":"处决","alchemy":"炼金","shatter":"碎冰","skeleton":"种骨","thaw":"解冻","pool":"火池","flare":"爆燃","west":"西钟","breath":"龙息","wing":"翼击","reap":"索命","smash":"砸地","barrel":"油桶","burn":"燃烧","follow":"连击","extra":"追箭","reflect":"反伤","ricochet":"弹射"}.get(h.act,action_title(h.act))
 			var text:=((u.title+"·"+attack) if u else "残火")+" → "+v.title+"  −"+str(damage)
 			if h.has("prevented"):
 				text+="  正面减免 "+str(h.prevented)
 			var event:=record("hit",h.src,h.dst,text,h.act,{"amount":damage,"absorbed":shield-v.shield(),"lost":lost,"before":hp,"after":v.hp,"shield_before":shield,"shield_after":v.shield(),"parent":h.parent,"from":h.origin})
 			if hp and not v.hp:
-				killer[v.id]=[h.src,event]
+				killer[v.id]=[h.src,event,h.act]
 			_reactions(u,v,h,lost)
-	for pack in heals:
-		var src: Unit=pack[0]
-		var v: Unit=pack[1]
-		var gain:=mini(v.max_hp-v.hp,pack[2])
-		v.hp+=gain
-		src.healed+=gain
-		if gain:
-			record("heal",src.id,v.id,src.title+"治疗"+v.title+" +"+str(gain))
-	heals.clear()
+	_heal_batch()
 	for pair in _taunts:
 		if alive(pair.x) and alive(pair.y):
 			var v:=unit(pair.y)
@@ -694,13 +919,18 @@ func _apply() -> void:
 				_cancel(v,"嘲讽")
 	_taunts.clear()
 	for a in _aid:
-		_control(a[0],a[1],a[2])
+		_control(a[0],a[1],a[2],a[3] if a.size()>3 else 0)
 	_aid.clear()
 	for entry in impulses:
 		var v: Unit=entry[0]
-		if v.hp>0 and v.code!="B01":
-			var q: Vector2i=v.pos+entry[1]
-			if grid.can_step(v.pos,q) and not occupied(v.id).has(q):
+		if v.hp>0 and not v.code.begins_with("B"):
+			if "I13" in v.gear and not v.planted:
+				v.planted=true
+				continue
+			for i in entry[2]:
+				var q: Vector2i=v.pos+entry[1]
+				if not grid.can_step(v.pos,q) or occupied(v.id).has(q):
+					break
 				_cancel(v,"位移")
 				v.pos=q
 				_record_move(v)
@@ -715,13 +945,26 @@ func _apply() -> void:
 			_cleanse(v)
 			record("heal",id,id,"破晓灯芯 · 保命并净化","I16")
 			continue
+		if artifact(v,"R11") and not coffin:
+			coffin=true
+			v.hp=1
+			v.grant("R11",roundi(v.max_hp*0.60),tick+60)
+			record("shield",id,id,"空棺 · 留下 1 生命")
+			continue
+		if v.code in ["B02","B02E"]:
+			hazards.stop(self,v)
+			continue
 		var source: int=killer[id][0]
+		if source and killer[id][2] in ["U12","reap"] and unit(source).branch=="A":
+			unit(source).mana(unit(source).cap)
 		v.act=""
 		v.death=tick
 		if source:
 			unit(source).kills+=1
 		record("death",source,id,v.title+"阵亡 · "+Grid.label(v.pos),"",{"parent":killer[id][1]})
+		_on_death(v,source,killer[id][2])
 	if killer:
+		_update_auras()
 		for u in units:
 			if u.focus and not alive(u.focus):
 				u.focus=0
@@ -743,8 +986,183 @@ func _finish() -> void:
 				enemies=true
 			else:
 				party=true
-	if boss_id and not alive(boss_id):
+	if hazards.resolve(self) or (boss_id and not alive(boss_id)):
 		enemies=false
 	if not party or not enemies or tick>=1500:
 		outcome="win" if party and not enemies else "loss"
 		record("end",0,0,"战斗胜利" if outcome=="win" else ("战斗超时" if party else "我方全灭"))
+
+func _update_auras() -> void:
+	var flags: Array=units.filter(func(u):return u.hp and "I17" in u.gear) if has_flags else []
+	var members: Array=units.filter(func(u):return not u.enemy and not u.derived and u.hp)
+	if "R20" in relics and not endgame_hero and members.size()==1:
+		var hero: Unit=members[0]
+		endgame_hero=hero.id
+		hero.fury_until=tick+100
+		record("alert",hero.id,0,"最后一封信 · 独自迎战")
+	for u in units:
+		if u.enemy or not u.hp or not u.saved_attack:
+			continue
+		var boost: int=altar*4 if not u.derived else (30 if u.wrath>tick else 0)
+		if u.tempo_until>tick:
+			boost+=35
+		if flags.any(func(v):return Grid.dist(u.pos,v.pos)<=1):
+			boost+=12
+		u.atk=roundi(u.saved_attack*(100+u.base_bonus+boost)/100.0)
+
+func _rewind() -> void:
+	var heroes:=units.filter(func(v):return not v.enemy and not v.derived and v.hp)
+	var taken:=occupied()
+	for u in heroes:
+		taken.erase(u.pos)
+		if u.act=="walk":
+			taken.erase(u.dest)
+		_cancel(u,"时间沙漏")
+		u.next_ai=tick
+		u.stationary=tick
+	var reserved: Dictionary={}
+	for u in heroes:
+		if not taken.has(u.anchor):
+			reserved[u.id]=u.anchor
+			taken[u.anchor]=u.id
+	for u in heroes:
+		if not reserved.has(u.id):
+			var distance:=100
+			for y in 8:
+				for x in 10:
+					var p:=Vector2i(x,y)
+					if grid.valid(p) and not taken.has(p) and Grid.dist(p,u.anchor)<distance:
+						reserved[u.id]=p
+						distance=Grid.dist(p,u.anchor)
+			taken[reserved[u.id]]=u.id
+		u.pos=reserved[u.id]
+		u.old_pos=u.pos
+		record("teleport",u.id,0,u.title+"随沙漏回到 "+Grid.label(u.pos))
+
+func _refresh() -> void:
+	for u in units:
+		if not u.hp:
+			continue
+		if u.wrath==tick or u.tempo_until==tick:
+			_update_auras()
+		if tick%20==0 and grid.at(u.pos)=="rune":
+			u.mana(4)
+		if tick%80==0 and "I18" in u.gear:
+			_heal(u,u,roundi(u.max_hp*0.06),"regen")
+		if u.pulse_at==tick and u.pulse_left:
+			u.pulse_left-=1
+			u.pulse_at+=20
+			_heal(unit(u.pulse_by),u,roundi(unit(u.pulse_by).atk*0.6))
+		if u.frost and u.frost==tick:
+			u.frost=0
+			if u.frost_source:
+				_queue(unit(u.frost_source),u,100,"thaw")
+				u.frost_source=0
+	super._refresh()
+
+func ignite(source: Unit,v: Unit) -> void:
+	var enhanced:=source.code=="U07" and source.branch=="A"
+	var duration:=4 if enhanced else 3
+	if not source.enemy and "R14" in relics:
+		duration+=2
+	v.burns[source.id]={"src":source.id,"amount":source.atk*(55 if enhanced else 30),"left":duration,
+		"next":tick+20,"origin":source.pos}
+	if v.burns.size()>2:
+		var weak: int=source.id
+		for k in v.burns:
+			if v.burns[k].amount<v.burns[weak].amount:
+				weak=k
+		v.burns.erase(weak)
+
+func _successful_cast(u: Unit) -> void:
+	if "I20" in u.gear:
+		u.glove_until=tick+60
+		u.grant("I20",100,tick+100)
+	if u.derived:
+		return
+	chorus+=1
+	if u.first_cast and bond(u,"F04"):
+		for ally in units:
+			if not ally.enemy and ally.hp and not ally.derived:
+				ally.grant("F04-"+str(u.id),120,tick+100)
+	u.first_cast=false
+	var recipient: Unit
+	for ally in units:
+		if ally==u or ally.enemy or ally.derived or not ally.hp:
+			continue
+		if "R21" in relics:
+			ally.gains=ally.gains.filter(func(t):return tick-t<20)
+			if ally.gains.size()<3:
+				ally.gains.append(tick)
+				ally.mana(3)
+		if not recipient or ally.mp*recipient.cap<recipient.mp*ally.cap:
+			recipient=ally
+	if "R24" in relics and chorus%4==0 and constellations<3 and recipient:
+		recipient.mana(recipient.cap)
+		constellations+=1
+		record("alert",u.id,recipient.id,"灰烬星盘 · "+recipient.title+"法力充满")
+
+func _on_death(v: Unit,source: int,act: String) -> void:
+	var attacker:=unit(source)
+	if attacker and v.enemy and not v.derived and artifact(attacker,"R10") and attacker.next_formation<=tick:
+		attacker.next_formation=tick+20
+		attacker.mana(30)
+		attacker.execution_until=tick+40
+	if attacker and attacker.star==3 and act=="U07" and attacker.surge_count<3:
+		attacker.surge_count+=1
+		for t in targets(attacker,false):
+			if Grid.dist(v.pos,t.pos)<=1:
+				_queue(attacker,t,100,"flare")
+		blast(attacker,v.pos)
+	if v.enemy:
+		return
+	if "R03" in relics:
+		altar=mini(10,altar+1)
+	for u in units:
+		if not u.hp or u.enemy:
+			continue
+		if bond(u,"F05"):
+			u.soul_times=u.soul_times.filter(func(t):return tick-t<20)
+			if u.soul_times.size()<2:
+				u.soul_times.append(tick)
+				u.mana(8)
+		if u.code=="U11" and u.branch=="B" and v.code=="S02" and v.owner==u.id:
+			var weak:=_weakest(_wounded(u))
+			if weak:
+				_heal(u,weak,roundi(u.atk*0.9))
+	if v.code in ["S01","S02"] and "R12" in relics:
+		for t in targets(v,false):
+			if Grid.dist(v.pos,t.pos)<=1:
+				_queue(v,t,100,"skeleton")
+				_hits.back().raw=v.max_hp*25
+	if "R01" in relics and not v.is_copy and v.code!="S04" and contract_count<8:
+		contract_count+=1
+		_spawn(v,"S04",v.pos)
+
+func _heal_batch() -> void:
+	var jobs:=heals
+	heals=[]
+	for pack in jobs:
+		var src: Unit=pack[0]
+		var v: Unit=pack[1]
+		if v.death>=0 or v.stopped:
+			continue
+		var value: int=pack[2]
+		if v.enemy and v.burns and "R14" in relics:
+			value=roundi(value*0.6)
+		var gain:=mini(v.max_hp-v.hp,value)
+		v.hp+=gain
+		src.healed+=gain
+		if gain:
+			record("heal",src.id,v.id,src.title+"治疗"+v.title+" +"+str(gain))
+			if pack[3]=="heal" and artifact(src,"R07"):
+				for target in targets(src,false):
+					if Grid.dist(v.pos,target.pos)<=1:
+						_queue(src,target,100,"alchemy")
+						_hits.back().raw=gain*60
+						_hits.back().origin=v.pos
+		if value>gain and artifact(v,"R17"):
+			var amount:=roundi(minf((value-gain)*0.60,v.max_hp*0.25))
+			if amount:
+				v.grant("R17",amount,tick+80)
+				record("shield",src.id,v.id,"静水瓶 · 过量治疗转化 "+str(amount))

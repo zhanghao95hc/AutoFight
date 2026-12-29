@@ -102,7 +102,7 @@ func resume_at(phase: String) -> void:
 		verify(g.sim.tick==tick and g.clock.paused,"restore combat tick and pause")
 
 func start(number: int) -> void:
-	await press("begin")
+	await press("chapter")
 	for i in 7:
 		await key(KEY_BACKSPACE)
 	for digit in str(number):
@@ -212,7 +212,7 @@ func try_route(number: int, extra: bool) -> void:
 		if node=="B":
 			verify(g.sim.unit(101).hp==0,"B01 down")
 			await press("review")
-			await press("seek:80")
+			await press("boss_jump")
 			await photo("review")
 			await press("timeline")
 			await frame(2.0)
@@ -314,10 +314,10 @@ func retry() -> void:
 func alternate_choices() -> void:
 	var seed_number:=1
 	var scout:=Game.Journey.new()
-	scout.begin(seed_number)
+	scout.begin(seed_number,-1)
 	while scout.s.event!="V02":
 		seed_number+=1
-		scout.begin(seed_number)
+		scout.begin(seed_number,-1)
 	await start(seed_number)
 	await opening()
 	for node in ["N1","N2A"]:
@@ -402,7 +402,7 @@ func run() -> void:
 		await alternate_choices()
 	verify(not g.last_error,"save")
 	print("ACT UI ",checks," checks, ",failed," failures")
-	for path in [g.archive.path,g.archive.path+".bak"]:
+	for path in [g.archive.path,g.archive.path+".bak",g.archive.path+".records",g.archive.path+".records.bak"]:
 		if FileAccess.file_exists(path):
 			DirAccess.remove_absolute(path)
 	quit(1 if failed else 0)

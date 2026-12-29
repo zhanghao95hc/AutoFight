@@ -159,11 +159,14 @@ func _report(u) -> void:
 	var cmd: String=Roster.COMMANDS[u.cmd]
 	if u.cmd=="C05":
 		cmd+=" "+game.sim.unit(u.ward).title
-	tx("阵亡" if u.hp<=0 else cmd,X,542,16,TEAL if u.hp>0 else DANGER,W,END)
-	tx("伤害   %d"%u.damage,X,582,20,PAPER)
-	tx("击杀  %d"%u.kills,X,582,20,PAPER,W,END)
+	tx("停钟" if u.stopped else "阵亡" if u.hp<=0 else cmd,X,542,16,TEAL if u.hp>0 else DANGER,W,END)
+	tx("伤害  %d"%u.damage,X,582,17,PAPER)
+	tx("治疗  %d"%u.healed,X+118,582,17,PAPER)
+	tx("击杀  %d"%u.kills,X,582,17,PAPER,W,END)
 	var status := "待命"
-	if u.hp==0:
+	if u.stopped:
+		status="停钟    %.2f 秒"%((u.stopped-game.sim.tick)/20.0)
+	elif u.hp==0:
 		status="%.2f 秒阵亡"%(u.death/20.0)
 	elif game.phase=="done":
 		status="存活至终局"
@@ -184,7 +187,7 @@ func _feed() -> void:
 	var count:=0
 	for i in range(b.events.size()-1,-1,-1):
 		var e: Dictionary=b.events[i]
-		if e.key not in ["land","cast","hit","guard","cancel","shield","death","end","alert","lock"]:
+		if e.key not in ["land","cast","hit","guard","cancel","shield","death","end","alert","lock","warning","avoid","control","heal"]:
 			continue
 		if game.checkpoint and e.key=="hit" and e.skill!="stab":
 			continue

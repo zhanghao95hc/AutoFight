@@ -17,6 +17,7 @@ var last_event := 0
 var active_map := ""
 var lift := 0.0
 var battle
+var finale_time:=0.0
 var framing := "battle"
 
 func _ready() -> void:
@@ -77,6 +78,12 @@ func align_camera() -> void:
 		center=Vector2(635,371)
 		yaw=deg_to_rad(9.0+rotation_index*90.0)
 		scale_px=(71.0 if rotation_index%2==0 else 62.0)*zoom
+	elif framing=="beacon":
+		var t:=smoothstep(0.0,4.8,finale_time)
+		center=Vector2(800,553)
+		yaw=deg_to_rad(8-11*t)
+		pitch=deg_to_rad(26-5*t)
+		scale_px=75+11*t
 	elif framing=="title":
 		center=Vector2(1075,467)
 		yaw=deg_to_rad(-24+sin(ambient*0.13)*4)
@@ -98,10 +105,11 @@ func attach(sim) -> void:
 	grid = sim.grid
 	battle = sim
 	last_event=0
-	if active_map!=grid.map_id:
+	var layout:=str(grid.map_id,":",grid.at(Grid.cell("B4")),":",grid.at(Grid.cell("C4")))
+	if active_map!=layout:
 		if land:
 			land.free()
-		active_map=grid.map_id
+		active_map=layout
 		land=Landscape.new()
 		add_child(land)
 		land.build(grid)
@@ -122,7 +130,7 @@ func attach(sim) -> void:
 	land.sync_tiles(sim.grid)
 
 func _appearance(u) -> Array:
-	return [u.code,u.branch,u.elite,u.is_copy]
+	return [u.code,u.star,u.branch,u.elite,u.is_copy]
 
 func ensure_piece(u) -> void:
 	if not pieces.has(u.id):
@@ -161,6 +169,9 @@ func pick(xy: Vector2, allies_only := false) -> int:
 		var p := project(pieces[u.id].position)
 		var q := project(pieces[u.id].position+Vector3.UP)
 		var w := p.y-q.y
+		# The base of a back-row piece can overlap the silhouette in front.
+		if xy.distance_to(p)<w*0.33:
+			return u.id
 		var d := Vector2((p.x-xy.x)/(w*0.52),(p.y-xy.y-w*0.55)/(w*0.83)).length()
 		if d<best:
 			best=d

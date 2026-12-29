@@ -18,7 +18,7 @@ var _cancelled := []
 var _adjacent := {}
 
 func _init(data: Dictionary) -> void:
-	grid = Grid.new(data.map)
+	grid = Grid.new(data.map,data.get("flipped",false))
 	drill = data.get("drill",false)
 	var iron := {}
 	for spec in data.army:
@@ -58,7 +58,7 @@ func targets(u: Unit, visible := true) -> Array[Unit]:
 func occupied(except := 0) -> Dictionary:
 	var taken := {}
 	for u in units:
-		if u.hp<=0 or u.id==except:
+		if (u.hp<=0 and not u.stopped) or u.id==except:
 			continue
 		taken[u.pos] = u.id
 		if u.act=="walk":
@@ -480,11 +480,18 @@ func _period(u: Unit) -> int:
 func _move_cost(_u: Unit,q: Vector2i) -> int:
 	return grid.cost(q)
 
+func _avoid(_u: Unit,_taken: Dictionary) -> Vector2i:
+	return Grid.NONE
+
 func _decide() -> void:
 	var taken := occupied()
 	var requests := []
 	for u in units:
 		if u.hp<=0 or u.act!="" or tick<maxi(u.stun,u.free_at) or (u.code=="E04" and tick<60):
+			continue
+		var escape:=_avoid(u,taken)
+		if escape!=Grid.NONE:
+			requests.append({"u":u,"to":escape})
 			continue
 		if _try_cast(u) or tick<u.next_ai:
 			continue
@@ -511,7 +518,7 @@ func _decide() -> void:
 	requests.sort_custom(func(a,b): return a.u.blocked>b.u.blocked if a.u.blocked!=b.u.blocked else a.u.id<b.u.id)
 	for req in requests:
 		var u: Unit = req.u
-		if taken.has(req.to) or _crosses_reserved_edge(u.pos,req.to):
+		if u.root_until>tick or taken.has(req.to) or _crosses_reserved_edge(u.pos,req.to):
 			_wait(u,4)
 			continue
 		taken[req.to] = u.id

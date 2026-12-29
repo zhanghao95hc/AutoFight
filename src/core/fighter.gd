@@ -65,6 +65,47 @@ var mark := Vector2i(-1,-1)
 var old_pos := Vector2i(-1,-1)
 var healed := 0
 var saved := false
+var star:=1
+var root_until:=0
+var frost:=0
+var slow:=0
+var slow_pct:=0
+var cracked:=0
+var chisel:=0
+var cuts:=0
+var swings:=0
+var walked:=0
+var parried:=false
+var planted:=false
+var first_cast:=true
+var tempo_until:=0
+var glove_until:=0
+var fury_until:=0
+var execution_until:=0
+var immune_until:=0
+var pulse_at:=0
+var pulse_left:=0
+var pulse_by:=0
+var stopped:=0
+var revival:=0
+var wrath:=0
+var leap_backs:=0
+var frost_source:=0
+var last_thaw:=0
+var spell_stamp:=0
+var bone_limit:=0
+var surge_count:=0
+var saved_attack:=0
+var base_bonus:=0
+var next_formation:=0
+var soul_times: Array=[]
+var gains: Array=[]
+var aim_line: Array=[]
+var spell_hits: Dictionary={}
+var shield_once:=false
+var last_cast_hits: Dictionary={}
+var spell_count:=0
+var movement_notes:=""
 
 func _init(spec: Dictionary, rate: int) -> void:
 	id = spec.id
@@ -76,26 +117,26 @@ func _init(spec: Dictionary, rate: int) -> void:
 	anchor = pos
 	cmd = spec.get("cmd", "C00")
 	ward = spec.get("ward", 0)
-	var factor := rate if enemy else 100
-	max_hp = roundi(row[1] * factor / 100.0)
+	var region: int=spec.get("region",1)
 	branch = spec.get("branch","")
+	star=spec.get("star",2 if branch else 1)
+	if branch and star<2:
+		star=2
 	gear = spec.get("gear",[]).duplicate()
 	hold = spec.get("hold",false)
 	elite = spec.get("elite",false)
 	owner = spec.get("owner",0)
 	derived = owner!=0
 	is_copy = spec.get("copy",false)
+	enemy=spec.get("enemy",enemy)
 	old_pos = pos
-	if branch!="":
-		max_hp = roundi(row[1]*1.65)
-	if elite:
-		max_hp = roundi(row[1]*factor*1.5/100.0)
+	var mult: int=[0,100,165,265][star]
+	max_hp=roundi(row[1]*mult/100.0)
+	atk=roundi(row[2]*mult/100.0)
+	if code.begins_with("E"):
+		max_hp=roundi(row[1]*rate*[0,100,140,190][region]*(150 if elite else 100)/1000000.0)
+		atk=roundi(row[2]*rate*[0,100,125,155][region]*(120 if elite else 100)/1000000.0)
 	hp = max_hp
-	atk = roundi(row[2] * factor / 100.0)
-	if branch!="":
-		atk = roundi(row[2]*1.65)
-	if elite:
-		atk = roundi(row[2]*factor*1.2/100.0)
 	armor = row[3]
 	resist = row[4]
 	reach = row[5]

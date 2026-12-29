@@ -3,17 +3,25 @@ extends RefCounted
 const NONE := Vector2i(-1,-1)
 const DIRS := [Vector2i(-1,-1), Vector2i(0,-1), Vector2i(1,-1),
 	Vector2i(-1,0), Vector2i(1,0), Vector2i(-1,1), Vector2i(0,1), Vector2i(1,1)]
-const NAMES := {"ground":"平地","meadow":"草丛","hill":"高地","river":"河流","bridge":"桥面","wall":"石墙","barrel":"油桶"}
+const NAMES := {"ground":"平地","meadow":"草丛","hill":"高地","river":"河流","bridge":"桥面","wall":"石墙","barrel":"油桶","rune":"法阵"}
 var tiles := {}
 var map_id: String
 
-func _init(id := "M02") -> void:
+func _init(id := "M02",mirror:=false) -> void:
 	map_id = id
 	if id == "M01":
 		for s in ["B2","I2","B7","I7"]:
 			tiles[cell(s)] = "hill"
 		for s in ["C3","H3","C6","H6"]:
 			tiles[cell(s)] = "meadow"
+	elif id=="M03" or id=="M05":
+		var court:=id=="M03"
+		for p in (["D4","D5","G4","G5"] if court else ["A4","J4"]):
+			tiles[cell(p)]="wall"
+		for p in (["B4","I5"] if court else ["C5","H5"]):
+			tiles[cell(p)]="rune"
+		for p in (["C2","H2","C7","H7"] if court else ["B2","I2","B7","I7"]):
+			tiles[cell(p)]="hill"
 	elif id=="M04":
 		for s in ["C4","D5","G4","H5"]:
 			tiles[cell(s)]="barrel"
@@ -27,6 +35,12 @@ func _init(id := "M02") -> void:
 		for y in [3,4]:
 			for x in 10:
 				tiles[Vector2i(x,y)] = "bridge" if x in [4,5] else "river"
+
+	if mirror:
+		var flipped: Dictionary={}
+		for tile in tiles:
+			flipped[Vector2i(9-tile.x,tile.y)]=tiles[tile]
+		tiles=flipped
 
 static func cell(s: String) -> Vector2i:
 	return Vector2i(s.unicode_at(0)-65, int(s.substr(1))-1)
@@ -117,7 +131,7 @@ func route(start: Vector2i, goal: Vector2i, reach: int, occupied: Dictionary,
 			continue
 		for dir in DIRS:
 			var q: Vector2i = p + dir
-			if occupied.has(q) or (leash!=NONE and dist(leash,q)>1) or not can_step(p,q):
+			if q.y in rules.get("avoid_rows",[]) or occupied.has(q) or (leash!=NONE and dist(leash,q)>1) or not can_step(p,q):
 				continue
 			var g: int = node.g + (water if at(q)=="river" else stride)+int(danger.get(q,0))
 			var f := g + maxi(0,dist(q,goal)-max_r)*stride

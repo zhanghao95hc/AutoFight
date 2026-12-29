@@ -128,11 +128,15 @@ func _tags() -> void:
 	for u in b.units:
 		if u.hp<=0:
 			continue
-		var p: Vector2=game.table.project(game.table.pieces[u.id].position+Vector3.UP*(2.15 if u.code=="B01" else 1.41))
+		var p: Vector2=game.table.project(game.table.pieces[u.id].position+Vector3.UP*(2.15 if u.code.begins_with("B") else 1.41))
 		var hp_color := DANGER if u.enemy else TEAL
 		var name_on: bool=ready or game.show_all or game.selected==u.id or game.clock.paused
 		var status := ""
-		if u.stun>b.tick:
+		if u.frost>b.tick:
+			status="冻结"
+		elif u.root_until>b.tick:
+			status="定身"
+		elif u.stun>b.tick:
 			status="眩晕"
 		elif u.silenced>b.tick:
 			status="沉默"

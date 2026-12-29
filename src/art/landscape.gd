@@ -96,6 +96,10 @@ func _tile(cell: Vector2i, grid: Grid) -> void:
 	var y := cell.y
 	var path := x in [4,5] or (x in [3,6] and y in [2,5])
 	var c := _pick(EARTH) if path else _pick(SOD)
+	if grid.map_id=="M03":
+		c=_pick(["#668282","#748789","#667580"]) if not path else Color("#98a49c")
+	elif grid.map_id=="M05":
+		c=_pick(["#80645e","#836459","#79605b"]) if not path else Color("#9a7662")
 	if t=="wall":
 		for i in 4:
 			forms.box(p+Vector3.UP*(0.13+i*0.26),Vector3(0.91 if i%2==0 else 0.98,0.25,0.89),_pick(ROCK))
@@ -128,7 +132,16 @@ func _tile(cell: Vector2i, grid: Grid) -> void:
 		var at := p + Vector3(_r(-0.42,0.42),0.002,_r(-0.43,0.43))
 		var mult := _r(0.90,1.09)
 		forms.box(at,Vector3(_r(0.025,0.124),0.004,_r(0.022,0.075)),Color(c.r*mult,c.g*mult,c.b*mult),Vector3(0,_r(-36,45),0))
-	if t=="meadow":
+	if t=="rune":
+		var glow:=Color("#83fbff") if grid.map_id=="M03" else Color("#ffbc5e")
+		forms.post(p+Vector3.UP*0.012,Vector3(0.93,0.022,0.93),Color("#303445"))
+		forms.post(p+Vector3.UP*0.025,Vector3(0.82,0.01,0.82),glow)
+		forms.post(p+Vector3.UP*0.032,Vector3(0.74,0.01,0.74),Color("#373747"))
+		for i in 8:
+			var a:=i*PI/4
+			forms.box(p+Vector3(0.28*cos(a),0.046,0.28*sin(a)),Vector3(0.13,0.011,0.035),glow,Vector3(0,-45*i,0))
+		forms.box(p+Vector3.UP*0.044,Vector3(0.2,0.018,0.2),glow,Vector3(0,45,0))
+	elif t=="meadow":
 		for i in 32:
 			_tuft(p+Vector3(_r(-0.43,0.43),0,_r(-0.42,0.42)),_r(0.19,0.35))
 	elif t!="hill":
@@ -142,11 +155,13 @@ func _tile(cell: Vector2i, grid: Grid) -> void:
 func build(grid: Grid) -> void:
 	rng.seed = 2605 if grid.map_id=="M02" else 1203
 	var river := grid.map_id=="M02"
+	var keep:=grid.map_id in ["M03","M05"]
+	var hot:=grid.map_id=="M05"
 	if river:
 		_water()
 		_waystation()
 	for side in [-1,1]:
-		forms.box(Vector3(0,-0.82,side*8.0),Vector3(36,1.25,14.01 if river else 16.01),Color("#526139"))
+		forms.box(Vector3(0,-0.82,side*8.0),Vector3(36,1.25,14.01 if river else 16.01),Color("#4d2925") if hot else Color("#374653") if keep else Color("#526139"))
 	for y in 8:
 		for x in 10:
 			_tile(Vector2i(x,y),grid)
@@ -161,7 +176,11 @@ func build(grid: Grid) -> void:
 		var dressing := rng.randf()
 		if river and p.distance_to(Vector3(6.65,-0.18,1.9))<1.34:
 			continue
-		if dressing<0.33 and (absf(p.x)>1.25 or absf(p.z)>8):
+		if keep and absf(p.x)<6.8 and p.z< -3.9:
+			continue
+		if keep and hot:
+			forms.taper(p,Vector3(1.32,_r(0.21,1.45) if far else 0.44,1.23),_pick(["#5c3c35","#4a3431","#382731","#69392c"]),Vector3(0,_r(0,48),0))
+		elif dressing<0.33 and (absf(p.x)>1.25 or absf(p.z)>8):
 			_pine(p,_r(1.55,3.8) if far else _r(0.38,1.14),rng.randf()<0.18)
 		elif dressing<0.58:
 			_stone(p,_r(0.42,1.55) if far else _r(0.18,0.62))
@@ -181,7 +200,38 @@ func build(grid: Grid) -> void:
 			forms.box(Vector3(0,-0.16,(4.28+i*0.54)*d),Vector3(_r(1.74,2.24),0.09,0.53),_pick(EARTH))
 		_flag(Vector3(-5.43,-0.12,d*2.6),d<0)
 		_flag(Vector3(5.43,-0.12,d*2.6),d<0)
+	if keep:
+		_backdrop(hot)
 	forms.bake(self)
+
+func _backdrop(hot: bool) -> void:
+	var stone:=Color("#4b3738") if hot else Color("#657384")
+	var trim:=Color("#d89b44")
+	var glow:=Color("#ff630d") if hot else Color("#8bd9ed")
+	for i in range(-5,6):
+		var base:=Vector3(i,-0.23,-5.07)
+		forms.box(base+Vector3.UP*0.29,Vector3(0.99,0.61,0.71),stone)
+		forms.box(base+Vector3.UP*0.65,Vector3(1.0,0.11,0.78),trim)
+		if hot:
+			forms.box(base+Vector3(0,0.37,0.361),Vector3(0.85,0.08,0.03),glow)
+	for side in [-1,1]:
+		var p:=Vector3(side*3.9,-0.14,-5.2)
+		forms.taper(p+Vector3.UP*0.62,Vector3(1.61,1.25,1.61),stone)
+		forms.box(p+Vector3.UP*1.26,Vector3(1.53,0.19,1.5),trim)
+		if hot:
+			for i in 9:
+				forms.point(p+Vector3(_r(-0.45,0.45),1.72,_r(-0.45,0.45)),Vector3(0.41,_r(1.07,2.04),0.41),glow if i%2 else Color("#ffb126"),Vector3(0,0,_r(-25,25)))
+		else:
+			for dx in [-1,1]:
+				forms.post(p+Vector3(0.58*dx,1.91,0),Vector3(0.19,1.36,0.32),stone)
+			forms.taper(p+Vector3.UP*2.0,Vector3(0.87,0.89,0.87),trim)
+			forms.oval(p+Vector3.UP*1.55,Vector3.ONE*0.2,glow)
+			forms.point(p+Vector3.UP*3.07,Vector3(2.32,1.35,2.32),Color("#2f5268"))
+		for i in 4:
+			var brazier:=Vector3(side*5.27,0.01,-3.65+i*2.22)
+			forms.post(brazier+Vector3.UP*0.24,Vector3(0.42,0.55,0.42),stone)
+			forms.post(brazier+Vector3.UP*0.51,Vector3(0.48,0.07,0.48),trim)
+			forms.point(brazier+Vector3.UP*0.71,Vector3(0.32,0.67,0.32),glow)
 
 func animate(t: float) -> void:
 	if sails:

@@ -35,7 +35,11 @@ func _banner(subtitle: String, in_field:=false) -> void:
 	tx(str(state.gold),953,47,25,GOLD,-1,HORIZONTAL_ALIGNMENT_LEFT,1)
 	tx("上阵",1030,45,16,DIM)
 	tx("%d / %d"%[journey.front().size(),journey.cap()],1082,46,21,TEAL)
-	if in_field:
+	if game.official:
+		button("trial_back",1194,17,114,41,"退出试摆",1)
+	elif game.replay_only:
+		button("records",1194,17,114,41,"全部战斗",3)
+	elif in_field:
 		button("map",1194,17,114,41,"路线",3)
 	else:
 		button("party",1194,17,114,41,"队伍",3)
@@ -55,15 +59,15 @@ func title_page() -> void:
 		var x:=fposmod(i*271.0,1090.0)+452.0+sin(t*0.35+i)*8.0
 		diamond(x,y,1.4+i%3,Color(GOLD,0.27+0.16*sin(i+t)))
 	flame(125,154)
-	tx("第  一  幕    /    渡  灰  河",171,162,21,GOLD)
+	tx("渡 灰 河    /    停 钟 夜    /    复 燃",171,162,21,GOLD)
 	tx("余烬远征",97,288,101,PAPER,-1,HORIZONTAL_ALIGNMENT_LEFT,2)
 	rule(104,327,428,GILT)
 	diamond(534,327,5,GOLD)
-	tx("带着三粒火种，去点亮对岸的烽台。",106,379,23,PAPER)
+	tx("带着三粒火种，去点亮山顶的烽台。",106,379,23,PAPER)
 	var resume: Dictionary=game.resume_data
 	var open: bool=resume and resume.phase not in ["won","lost"]
 	if open:
-		var scene: String=NODES[mini(6,resume.stage)]
+		var scene: String=DB.TITLES[resume.act-1]
 		button("continue",106,450,406,68,"继续远征    ·    "+scene,2,22)
 		tx("火种 %s    /    %s 金    /    种子 %s"%[resume.fire,resume.gold,resume.seed],108,548,16,DIM)
 		button("begin",106,577,195,56,"新远征",0,20)
@@ -76,41 +80,79 @@ func title_page() -> void:
 		else:
 			button("help",317,544,195,55,"操作说明",0,19)
 	if game.archive.message:
-		wrap_text(game.archive.message,108,690,460,16,DANGER)
+		wrap_text(game.archive.message,108,739,560,16,DANGER)
+	button("chapter",106,659,230,47,"第一幕独立演练",3,16)
+	if game.book.rows:
+		button("book",348,659,164,47,"远征纪要",0,16)
 	button("quit",106,768,140,45,"退出游戏",3,16)
-	tx("0.2.0    /    守桥人",270,798,15,DULL)
+	tx("0.3.0    /    三幕远征",270,798,15,DULL)
 
 func contract_page() -> void:
-	_shade(0.80)
-	panel_box(180,79,1240,742)
-	tx("渡  灰  河     /     初  始  委  托",239,147,18,GOLD)
-	tx("守桥人",233,230,58,PAPER,-1,HORIZONTAL_ALIGNMENT_LEFT,2)
-	tx("「桥那头等的，是一盏还亮着的灯。」",239,281,23,DIM)
-	flame(1163,178)
-	tx("3 颗火种",1206,186,20,GOLD)
-	tx("10 金   /   3 名团员",1145,230,17,PAPER)
+	_shade(0.83)
+	panel_box(128,48,1344,804)
+	var selected: int=maxi(0,game.company)
+	var full: bool=game.company>=0
+	tx("三  幕  远  征    /    选择委托" if full else "第一幕独立演练    /    守桥人",181,111,22,GOLD)
+	tx("10 金   ·   火种 3 / 3   ·   3 名团员",1000,111,18,PAPER,411,END)
 	for i in 3:
-		var code: String=DB.POOL[i]
-		var x:=238+i*383
-		panel_box(x,331,354,201,STORM)
-		insignia(code,Vector2(x+45,381),29,TEAL)
-		tx(DB.name_of(code),x+89,390,27,PAPER,-1,HORIZONTAL_ALIGNMENT_LEFT,1)
-		tx(DB.ROLES[code],x+186,389,17,DIM)
-		tx(Roster.STATS[code][8],x+24,446,20,GOLD)
-		wrap_text(Roster.STATS[code][9].replace("，嘲讽","，\n嘲讽"),x+24,476,306,16,PAPER,25)
-	tx("铁誓已激活。首店可以买两份盾卫契约，合成二星团员。",241,579,18,TEAL)
-	rule(239,624,1120)
-	tx("远征种子",240,678,17,DIM)
-	tx(game.seed_text+"▏",238,725,26,PAPER)
-	tx("用退格和数字键修改",239,763,15,DIM)
-	button("random",470,680,136,50,"换一组",0,17)
-	button("home",904,680,146,57,"返回",3)
-	button("new",1068,675,294,67,"接受委托",2,23)
+		var x:=183+417*i
+		if full:
+			button("company:"+str(i),x,146,400,62,DB.CONTRACTS[i],1 if i==selected else 0,22)
+		else:
+			tx(["风口驿道","灰栈桥","关税石像"][i],x,194,25,PAPER)
+	tx(["铁誓  ·  剑士守桥，盾卫回身护后。","逐风  ·  让鹿灵牵制敌人，猎刃进后排，林哨占高地。","炉火  ·  用钟盾聚敌，炮击和掷灯引爆油桶。"][selected],184,263,22,PAPER)
+	for i in 3:
+		var code: String=DB.STARTERS[selected][i]
+		var x:=183+i*417
+		panel_box(x,305,400,232,STORM)
+		insignia(code,Vector2(x+50,364),31,TEAL)
+		tx(DB.name_of(code),x+101,373,27,PAPER,-1,HORIZONTAL_ALIGNMENT_LEFT,1)
+		tx(DB.ROLES[code],x+216,372,17,DIM)
+		tx(Roster.STATS[code][8],x+28,439,20,GOLD)
+		wrap_text(Roster.STATS[code][9].replace("，嘲讽","，\n嘲讽"),x+28,477,345,16,PAPER,25)
+	tx("首店可以买两份盾卫契约，合成二星团员。" if not selected else "第一场悬赏保底为"+DB.name_of(DB.STARTERS[selected][0])+"，可在备战时改换悬赏。",184,591,18,TEAL)
+	rule(185,637,1226)
+	tx("远征种子",186,693,17,DIM)
+	tx(game.seed_text+"▏",185,738,26,PAPER)
+	tx("用退格和数字键修改",186,785,15,DIM)
+	button("random",426,695,141,52,"换一组")
+	button("home",919,694,145,57,"返回",3)
+	button("new",1085,689,325,67,"接受委托",2,23)
+
+func act_name() -> String:
+	return ["第一幕","第二幕","第三幕"][state.act-1]+"   ·   "+DB.TITLES[state.act-1]
+
+func cross_page() -> void:
+	_shade(0.55)
+	panel_box(235,154,1130,574)
+	flame(319,244)
+	tx(act_name()+"   /   完成",371,251,21,GOLD)
+	tx("渡船灯火" if state.act==1 else "停钟之夜",298,359,55,PAPER,-1,HORIZONTAL_ALIGNMENT_LEFT,2)
+	tx("「看，渡船亮灯了。沿着车辙走，下一站是修院。」" if state.act==1 else "「两口钟都停了。雾散了，山顶还有最后一处火光。」",301,426,22,PAPER)
+	tx("保留当前团员、装备、遗物和火种。下一战可上阵 %d 人。"%DB.encounter(state.act+1,"N1")[3],302,498,19,TEAL)
+	button("pause",304,575,165,59,"菜单")
+	button("records",490,575,187,59,"回看战斗")
+	button("cross",905,566,387,76,"前往 · "+DB.TITLES[state.act],2,23)
+
+func _event_route() -> void:
+	var info: Array=DB.EVENTS[state.event]
+	var story: PackedStringArray=info[0].split("　")
+	panel_box(540,268,478,356)
+	heading(story[0],572,332)
+	wrap_text(story[1],574,385,402,19,DIM,26)
+	wrap_text(info[1],574,466,406,17,PAPER,27)
+	wrap_text("或   "+info[2],574,546,406,17,PAPER,27)
+	panel_box(1044,268,478,356)
+	heading("路边工坊",1076,337)
+	wrap_text("带一件已有装备进工坊，在三件新装备中任选一件替换，或保留原件。",1076,407,397,19,DIM,36)
+	button("event",540,652,478,57,"查看事件",2,20)
+	button("forge_list",1044,652,478,57,"前往工坊",0,20,journey.equipment().size()>0)
+	button("visit:pass",1160,740,244,46,"继续赶路",3)
 
 func _route(stage: int) -> void:
 	panel_box(49,115,425,730)
-	tx("灰河驿道",89,185,36,PAPER,-1,HORIZONTAL_ALIGNMENT_LEFT,2)
-	tx("第 一 幕    /    种子  %s"%state.seed,90,223,17,GOLD)
+	tx(["灰河驿道","双钟修院","山顶铸炉"][state.act-1],89,185,36,PAPER,-1,HORIZONTAL_ALIGNMENT_LEFT,2)
+	tx(act_name()+"    /    种子 "+str(state.seed),90,223,17,GOLD)
 	rule(90,249,340)
 	for i in 7:
 		var y:=305+i*78
@@ -123,28 +165,30 @@ func _route(stage: int) -> void:
 			rect(141,y-27,297,55,Color("#35403a"))
 		diamond(110,y,13 if here else 9,color)
 		diamond(110,y,5 if here else 4,DEEP)
-		var name: String=NODES[i]
+		var name: String=["前哨","分岔路","路边歇脚","腹地","精英悬赏","营地",journey.encounter("B")[0]][i]
 		if i==1 and passed:
-			name="灰栈桥" if "N2A" in state.journey else "风口火雨"
+			name=journey.encounter("N2A" if "N2A" in state.journey else "N2B")[0]
+		elif i==2:
+			name=DB.EVENTS[state.event][0].split("　")[0]
 		if i==4 and passed and "X" not in state.journey:
 			name="绕过悬赏"
 		tx(name,158,y+7,20,PAPER if here or passed else DIM)
 		tx(CAPTIONS[i],343,y+6,15,color,76,END)
 
 func _encounter(key: String,x: int,y: int,w: int, act: bool) -> void:
-	var row: Array=DB.FIGHTS[key]
+	var row: Array=journey.encounter(key)
 	var name: String=DB.MAPS[row[1]]
 	panel_box(x,y,w,408)
 	tx(row[0]+"    /    "+name,x+26,y+52,24,PAPER,-1,HORIZONTAL_ALIGNMENT_LEFT,2)
-	tx("上阵 %s    ·    胜利 +%s 金"%[row[3],row[4]],x+27,y+91,17,GOLD)
+	tx("上阵 8 人    ·    击倒巨龙，重燃烽火" if not row[4] else "上阵 %s    ·    胜利 +%s 金"%[row[3],row[4]],x+27,y+91,17,GOLD)
 	wrap_text(row[6],x+27,y+140,w-54,17,DIM)
 	var names:=PackedStringArray()
-	for foe in DB.foes(key,state.flip):
+	for foe in DB.foes(key,state.flip,state.act):
 		names.append(DB.name_of(foe.code)+("★" if foe.elite else "")+" "+foe.cell)
 	tx("敌军",x+28,y+205,15,DANGER)
 	wrap_text("   ".join(names),x+28,y+236,w-54,16,PAPER,23)
 	rule(x+28,y+277,w-56)
-	tx("胜利后任选一件",x+28,y+310,15,DIM)
+	tx("胜利后任选一件" if row[4] else "终战   ·   至少一名正式团员生还",x+28,y+310,15,DIM)
 	var choices:=PackedStringArray()
 	for item in state.candidates.get(key,[]):
 		choices.append(DB.name_of(item))
@@ -154,25 +198,17 @@ func _encounter(key: String,x: int,y: int,w: int, act: bool) -> void:
 
 func map_page() -> void:
 	_shade()
-	_banner("第一幕   /   路线")
+	_banner(act_name()+"   /   路线")
 	var stage: int=state.stage
 	_route(stage)
-	var title: String=["沿驿道出发","选择一条路","渡口歇脚","守住腹地","多走一程？","桥头营地","最后的关口"][stage]
+	if state.history:
+		button("records",1224,151,201,46,"远征战报",0)
+	var title: String=["前往"+DB.MAPS[journey.encounter("N1")[1]],"选择一条路","路边歇脚","深入腹地","多走一程？","扎营整备","最后的关口"][stage]
 	tx(title,536,194,44,PAPER,-1,HORIZONTAL_ALIGNMENT_LEFT,2)
 	if stage==2:
-		var box: bool=state.event=="V01"
-		panel_box(540,268,478,356)
-		heading("渡口遗箱" if box else "桥头老兵",572,337)
-		wrap_text("「锁是从里面扣上的。」" if box else "「你们往山上走？替我捎句话。」",574,400,407,20)
-		wrap_text("花 3 金任选一件装备，或把箱子交给船夫得 4 金。" if box else "免费招一名盾卫或剑士，或交出一件装备恢复 1 颗火种。",574,480,402,18,PAPER,32)
-		panel_box(1044,268,478,356)
-		heading("路边工坊",1076,337)
-		wrap_text("带一件已有装备进工坊，在三件新装备中任选一件替换，或保留原件。",1076,407,397,19,DIM,36)
-		button("event",540,652,478,57,"查看事件",2,20)
-		button("forge_list",1044,652,478,57,"前往工坊",0,20,bool(journey.equipment().size()))
-		button("visit:pass",1160,740,244,46,"继续赶路",3)
+		_event_route()
 	elif stage==5:
-		tx("进入最后一战前，选择一项补给。",539,249,19,DIM)
+		tx("进入本幕首领战前，选择一项补给。",539,249,19,DIM)
 		for i in 3:
 			var x:=540+331*i
 			panel_box(x,315,307,374)
@@ -191,11 +227,11 @@ func map_page() -> void:
 		if stage==4:
 			button("visit:skip",1053,774,375,48,"绕过悬赏，直接去营地")
 		elif stage==1:
-			tx("两条路都通往渡口。确认后无法改道。",540,805,17,DIM)
+			tx("两条路通往同一处驿站。确认后无法改道。",540,805,17,DIM)
 
 func choices_page() -> void:
 	_shade()
-	_banner("第一幕   /   "+("工坊" if game.page=="forge" else "战利品"))
+	_banner(act_name()+"   /   "+("工坊" if game.page=="forge" else "战利品"))
 	var forge: bool=game.page=="forge"
 	var choices: Array=state.forge if forge else state.candidates[state.node]
 	tx("重铸 · "+DB.name_of(state.reforge.item) if forge else "选择你的战利品",115,199,46,PAPER,-1,HORIZONTAL_ALIGNMENT_LEFT,2)
@@ -209,8 +245,8 @@ func choices_page() -> void:
 		tx(info[0],x+132,388,26,PAPER,-1,HORIZONTAL_ALIGNMENT_LEFT,2)
 		tx(("遗物 · 全队" if id in DB.RELICS else "装备 · 可拆卸")+"    "+id,x+132,423,16,DIM)
 		rule(x+32,465,373)
-		wrap_text(info[1],x+32,519,377,20,PAPER,35)
-		button(("recast:" if forge else "claim:")+str(i),x+32,613,373,62,"替换" if forge else "收入行囊",1,20)
+		wrap_text(info[1],x+32,506,377,18,PAPER,28)
+		button(("recast:" if forge else "claim:")+str(i),x+32,613,373,62,"替换" if forge else "获得遗物" if id in DB.RELICS else "收入行囊",1,20)
 	if forge:
 		button("recast:-1",640,762,320,52,"保留原件")
 	else:
@@ -221,22 +257,28 @@ func final_page() -> void:
 	var win: bool=game.page=="won"
 	panel_box(272,93,1056,712)
 	flame(346,162)
-	tx("第 一 幕    /    渡 灰 河",399,168,20,GOLD)
-	tx("渡船灯火" if win else "灰河夜尽",324,267,58,PAPER,-1,HORIZONTAL_ALIGNMENT_LEFT,2)
-	tx("石像的甲板崩落。河面上，一艘又一艘渡船亮起了灯。" if win else "最后一粒火种熄灭了。下一次，从桥头换个位置试试。",327,323,21,DIM)
+	tx(act_name(),399,168,20,GOLD)
+	tx(("山巅复燃" if state.full else "渡船灯火") if win else "火种熄灭",324,267,58,PAPER,-1,HORIZONTAL_ALIGNMENT_LEFT,2)
+	tx(("火光越过山脊，修院钟楼与灰河的渡船依次回应。" if state.full else "石像的甲板崩落。河面上，渡船亮起了灯。") if win else "最后一粒火种熄灭了。可以回看这次远征，换一套战术再试。",327,323,21,DIM)
 	rule(329,366,939)
 	var won: int=state.history.filter(func(item):return item.win).size()
 	tx("胜场  %s      败退  %s      火种  %s      金币  %s      种子  %s"%[won,state.history.size()-won,state.fire,state.gold,state.seed],327,423,21,GOLD)
-	tx("行程    "+"  ·  ".join(state.journey.map(func(key):return DB.FIGHTS[key][0])),327,485,19,PAPER)
+	var steps: Array=state.trail+[state.journey]
+	var path: Array=[]
+	for i in steps.size():
+		var fork: String="N2A" if "N2A" in steps[i] else "N2B" if "N2B" in steps[i] else ""
+		path.append(DB.TITLES[i]+(" · "+DB.encounter(i+1,fork)[0] if fork else "")+(" + 悬赏" if "X" in steps[i] else ""))
+	tx("行程    "+"   /   ".join(path),327,485,18,PAPER)
 	wrap_text("阵容    "+"  /  ".join(journey.front().map(func(u):return DB.title(u))),327,536,922,18,DIM)
 	wrap_text("遗物    "+"  /  ".join(state.relics.map(func(r):return DB.name_of(r))),327,587,922,18,DIM)
 	var worst: Dictionary=state.history[0]
 	for entry in state.history:
 		if entry.casualties>worst.casualties or (entry.casualties==worst.casualties and entry.tick>worst.tick):
 			worst=entry
-	tx("最险一战    %s    /    阵亡 %d 人    /    %.2f 秒"%[DB.FIGHTS[worst.node][0],worst.casualties,worst.tick*0.05],327,636,17,GOLD)
+	tx("最险一战    %s    /    阵亡 %d 人    /    %.2f 秒"%[DB.encounter(worst.act,worst.node)[0],worst.casualties,worst.tick*0.05],327,636,17,GOLD)
 	button("home",327,681,223,61,"返回标题")
 	button("review",568,681,203,61,"回看末战")
+	button("records",1050,606,218,42,"全部战斗")
 	button("party",791,681,185,61,"队伍")
 	button("same",995,681,270,61,"同种子再出发",2,20)
 

@@ -3,30 +3,55 @@ extends RefCounted
 const DB = preload("res://src/core/chapter.gd")
 const Grid = preload("res://src/core/grid.gd")
 const MARCH = [["N1"],["N2A","N2B"],[],["N3"],["X"],[],["B"]]
-const SCHEMA := 1
-const RULES := "act1-0.2"
+const SCHEMA := 2
+const RULES := "journey-0.3"
 var s: Dictionary={}
 
 static func content_id() -> int:
-	return hash([RULES,DB.Roster.STATS,DB.FIGHTS,DB.ORDERS,DB.LINKS,DB.PATHS,DB.ITEMS,DB.RELICS])
+	return hash([RULES,DB.LATER,DB.STARS,DB.EVENTS,DB.Roster.STATS,DB.FIGHTS,DB.ORDERS,DB.LINKS,DB.PATHS,DB.ITEMS,DB.RELICS])
 
-func begin(number: int) -> void:
-	s={"version":SCHEMA,"rules":RULES,"seed":number,"phase":"map","stage":0,"node":"",
+func encounter(key: String="") -> Array:
+	return DB.encounter(s.act,key if key else s.node)
+
+func items() -> Array:
+	return DB.ITEMS.keys() if s.full else DB.P1_GEAR
+
+func begin(number: int,contract:=0) -> void:
+	s={"full":contract>=0,"act":1,"contract":maxi(0,contract),"trail":[],"forge_fee":0,"version":SCHEMA,"rules":RULES,"seed":number,"phase":"map","stage":0,"node":"",
 		"content":content_id(),"run_id":"%d-%d"%[int(Time.get_unix_time_from_system()*1000),Time.get_ticks_usec()],
 		"gold":10,"fire":3,"next":1,"army":[],"bag":[],"relics":[],"mirror":0,
 		"shop":[],"roll":0,"locked":false,"bounty":"U01","free":false,
 		"candidates":{},"forge":[],"reforge":{},"attempt":0,"history":[],"last":{},
 		"locked_battle":{},"tick":0,"token":"","paid":"","journey":[],"income":0,"broken":[]}
-	s.event="V01" if _rng("event").randi_range(0,1)==0 else "V02"
+	var names: Array=DB.STARTERS[s.contract]
+	s.bounty=names[0]
+	for i in 3:
+		var ranged: bool=DB.Roster.STATS[names[i]][5]>=3
+		_add(names[i],["B7","I7","G8"][i] if ranged else ["E6","F6","D6"][i])
+	if not s.contract:
+		find(3).cell="B7"
+	_region()
+
+func _region() -> void:
+	s.stage=0
+	s.node=""
+	s.journey=[]
+	s.event="V%02d"%((s.act-1)*2+_rng("event").randi_range(1,2))
 	s.flip=_rng("map").randi_range(0,1)==1
-	_add("U01","E6")
-	_add("U02","F6")
-	_add("U03","B7")
 	_options()
+
+func cross() -> bool:
+	if s.phase!="cross":
+		return false
+	s.trail.append(s.journey.duplicate())
+	s.act+=1
+	_region()
+	return true
 
 func _rng(key: String) -> RandomNumberGenerator:
 	var rng:=RandomNumberGenerator.new()
-	rng.seed=("%s/%s/%s"%[RULES,s.seed,key]).hash()
+	var rules: String=RULES+"-"+str(s.act) if s.full else "act1-0.2"
+	rng.seed=("%s/%s/%s"%[rules,s.seed,key]).hash()
 	return rng
 
 func _draw(pool: Array, key: String, count:=3) -> Array:
@@ -38,12 +63,17 @@ func _draw(pool: Array, key: String, count:=3) -> Array:
 	return results
 
 func _relics(key: String) -> Array:
-	var remaining:=DB.RELICS.keys().filter(func(i):return i not in s.relics)
+	var pool: Array=DB.RELICS.keys() if s.full else DB.P1_RELICS
+	var remaining:=pool.filter(func(i):return i not in s.relics)
 	var tags:=["奇物"]
 	for u in front():
-		if u.code in ["U03","U04","U07","U08"]:
+		if u.code in ["U06","U11","U12"] or (u.code=="U08" and u.branch=="B"):
+			tags.append("生死")
+		if u.star>=2 or u.code in ["U02","U05","U08","U12"]:
+			tags.append("节奏")
+		if u.code in ["U03","U04","U07","U08","U09"]:
 			tags.append("火力")
-		if u.code in ["U01","U10","U06"]:
+		if u.code in ["U01","U10","U06","U11"]:
 			tags.append("阵地")
 	if front().filter(func(u):return DB.Roster.STATS[u.code][5]==1).size()>=2:
 		tags.append("阵地")
@@ -58,21 +88,23 @@ func _relics(key: String) -> Array:
 func _options() -> void:
 	s.candidates.clear()
 	if s.stage==7:
-		s.phase="won"
+		s.phase="cross" if s.full and s.act<3 else "won"
 		return
 	s.phase="map"
 	for key in MARCH[s.stage]:
-		s.candidates[key]=_draw(DB.ITEMS.keys(),key) if key in ["N1","N3"] else _relics(key)
+		s.candidates[key]=_draw(items(),key) if key in ["N1","N3"] else ([] if key=="B" and s.act==3 else _relics(key))
 	if s.stage==2:
-		s.candidates.event=_draw(DB.ITEMS.keys(),"gift")
+		s.candidates.event=_draw(items(),"gift")
 
 func _next() -> void:
 	s.stage+=1
 	_options()
 
 func _add(code: String,cell: String="") -> void:
-	s.army.append({"id":s.next,"code":code,"cell":cell,"cmd":"C00","ward":0,"branch":"","gear":[],"hold":false})
+	s.army.append({"star":1,"id":s.next,"code":code,"cell":cell,"cmd":"C00","ward":0,"branch":"","gear":[],"hold":false})
 	s.next+=1
+	if s.next==101:
+		s.next=1000
 
 func find(id: int) -> Dictionary:
 	for u in s.army:
@@ -87,7 +119,7 @@ func bench() -> Array:
 	return s.army.filter(func(u):return u.cell=="")
 
 func cap() -> int:
-	return DB.FIGHTS[s.node][3] if s.node else 4
+	return encounter()[3] if s.node else encounter("N1")[3]
 
 func links() -> Array:
 	return DB.links(s.army)
@@ -108,13 +140,14 @@ func enter(key: String) -> bool:
 	return true
 
 func _stock(free: bool) -> void:
-	if s.node=="N1" and free:
+	if s.act==1 and s.contract==0 and s.node=="N1" and free:
 		s.shop=["U01","U01","U04","U07","U06"]
 		return
+	var pool: Array=DB.POOL if s.full else DB.P1_POOL
 	var rng:=_rng("shop/%s/%s"%[s.node,s.roll])
 	s.shop.clear()
 	for i in 5:
-		s.shop.append(s.bounty if i==0 and free and s.bounty else DB.POOL[rng.randi_range(0,DB.POOL.size()-1)])
+		s.shop.append(s.bounty if i==0 and free and s.bounty else pool[rng.randi_range(0,pool.size()-1)])
 
 func reroll() -> bool:
 	if s.phase!="prep" or (not s.free and s.gold<2):
@@ -132,8 +165,8 @@ func lock_shop() -> bool:
 	s.locked=not s.locked
 	return true
 
-func copies(code: String) -> Array:
-	return s.army.filter(func(u):return u.code==code and u.branch=="")
+func copies(code: String,star:=1) -> Array:
+	return s.army.filter(func(u):return u.code==code and u.star==star)
 
 func _spend(slot: int) -> void:
 	s.gold-=3
@@ -173,7 +206,7 @@ func sell(id: int) -> bool:
 	var u:=find(id)
 	if s.phase!="prep" or s.army.size()<=1 or u.is_empty():
 		return false
-	s.gold+=2 if not u.branch else 6
+	s.gold+=[0,2,6,18][u.star]
 	_remove(u)
 	return true
 
@@ -181,13 +214,15 @@ func materials(id: int,needed: int) -> Array:
 	var u:=find(id)
 	if not u:
 		return []
-	var parts:=copies(u.code).filter(func(other):return other.id!=id)
+	var parts:=copies(u.code,u.star).filter(func(other):return other.id!=id)
 	parts.sort_custom(func(a,b):return a.cell=="" and b.cell!="")
 	return parts.slice(0,needed)
 
 func merge(id: int,branch: String,slot := -1, gift := "") -> bool:
 	var u:=find(id)
-	if branch not in ["A","B"] or not u or u.branch!="":
+	if not u or branch not in ["A","B"] or u.star>=3:
+		return false
+	if u.star==2 and (not s.full or branch!=u.branch or slot>=0 or gift):
 		return false
 	var direct:=slot>=0
 	if gift!="":
@@ -206,6 +241,7 @@ func merge(id: int,branch: String,slot := -1, gift := "") -> bool:
 	for i in amount:
 		_remove(parts[i])
 	u.branch=branch
+	u.star+=1
 	if gift!="":
 		_next()
 	return true
@@ -287,17 +323,17 @@ func equipment() -> Array:
 	return all
 
 func battle_data() -> Dictionary:
-	var data: Array=DB.FIGHTS[s.node]
+	var data: Array=encounter()
 	var party:=front().duplicate(true)
-	party.append_array(DB.foes(s.node,s.flip))
-	return {"map":data[1],"rate":data[2],"node":s.node,"army":party,"mirror":s.mirror,
+	party.append_array(DB.foes(s.node,s.flip,s.act))
+	return {"region":s.act,"flipped":s.node=="N3" and s.flip,"map":data[1],"rate":data[2],"node":s.node,"army":party,"mirror":s.mirror,
 		"seed":s.seed,"relics":s.relics.duplicate(),"links":links(),"cap":cap()}
 
 func deploy_lock() -> bool:
 	if s.phase!="prep" or not front() or s.broken or front().size()>cap():
 		return false
 	s.attempt+=1
-	s.token="%s/1/%s/%d"%[s.run_id,s.node,s.attempt]
+	s.token="%s/%d/%s/%d"%[s.run_id,s.act,s.node,s.attempt]
 	s.locked_battle=battle_data()
 	s.income=mini(2,floori(s.gold/10.0))
 	s.phase="combat"
@@ -308,16 +344,21 @@ func settle(battle, forfeit:=false) -> bool:
 	if s.phase!="combat" or s.paid==s.token or (not forfeit and battle.outcome==""):
 		return false
 	var won: bool=not forfeit and battle.outcome=="win"
-	var gold: int=DB.FIGHTS[s.node][4]+s.income if won else 0
+	var gold: int=encounter()[4]+s.income if won and encounter()[4]>0 else 0
 	s.gold+=gold
 	if not won:
 		s.fire-=1
 	s.paid=s.token
 	s.tick=battle.tick
-	s.last={"token":s.token,"win":won,"node":s.node,"tick":s.tick,"coins":gold,"yielded":forfeit}
+	s.last={"act":s.act,"token":s.token,"win":won,"node":s.node,"tick":s.tick,"coins":gold,"yielded":forfeit}
 	var entry: Dictionary=s.last.duplicate()
 	entry.input=s.locked_battle.duplicate(true)
 	entry.casualties=battle.units.filter(func(u):return not u.enemy and not u.derived and u.hp==0).size()
+	entry.damage={}
+	for unit in battle.units:
+		if not unit.enemy and unit.damage>0:
+			var name: String=unit.title
+			entry.damage[name]=entry.damage.get(name,0)+unit.damage
 	s.history.append(entry)
 	s.phase="report"
 	return true
@@ -325,7 +366,9 @@ func settle(battle, forfeit:=false) -> bool:
 func dismiss() -> bool:
 	if s.phase!="report":
 		return false
-	if s.last.win:
+	if s.last.win and s.act==3 and s.node=="B":
+		_next()
+	elif s.last.win:
 		s.phase="reward"
 	else:
 		s.phase="prep" if s.fire>0 else "lost"
@@ -349,6 +392,53 @@ func claim(i: int) -> bool:
 func _can_claim_soldier(code: String) -> bool:
 	return s.stage==2 and s.phase=="map" and s.event=="V02" and code in ["U01","U02"]
 
+func offer(code: String,count: int) -> bool:
+	if code not in DB.POOL:
+		return false
+	if bench().size()+count<=8:
+		return true
+	return copies(code).size()+count>=3
+
+func event_contract(code: String,branch: String="") -> bool:
+	if s.phase!="map" or s.stage!=2 or code not in DB.POOL:
+		return false
+	var count:=1
+	var price:=0
+	if s.event=="V04" and code==s.bounty:
+		count=2
+		price=5
+	elif s.event=="V06" and s.army.any(func(u):return u.code==code):
+		price=8
+	elif not _can_claim_soldier(code):
+		return false
+	if s.gold<price or not offer(code,count):
+		return false
+	var must_merge:=bench().size()+count>8
+	if must_merge and branch not in ["A","B"]:
+		return false
+	var keeper: Dictionary=copies(code)[0] if must_merge else {}
+	for i in count:
+		_add(code)
+	if must_merge:
+		for part in materials(keeper.id,2):
+			_remove(part)
+		keeper.star=2
+		keeper.branch=branch
+	s.gold-=price
+	if s.event=="V06":
+		s.fire=mini(3,s.fire+1)
+	_next()
+	return true
+
+func event_exchange(index: int,replacement: String) -> bool:
+	if s.phase!="map" or s.stage!=2 or s.event!="V05" or replacement not in ["I04","I15","I19"] or index not in range(equipment().size()):
+		return false
+	var src: Dictionary=equipment()[index]
+	_inventory(src.id).remove_at(src.slot)
+	s.bag.append(replacement)
+	_next()
+	return true
+
 func visit(key: String, index:=0) -> bool:
 	if s.phase!="map":
 		return false
@@ -356,6 +446,22 @@ func visit(key: String, index:=0) -> bool:
 		2:
 			if key=="pass":
 				pass
+			elif s.event=="V03" and key=="cure" and s.fire<3 and s.gold>=6:
+				s.fire+=1
+				s.gold-=6
+			elif s.event=="V03" and key=="kit" and s.gold>=3:
+				s.bag.append("I11")
+				s.gold-=3
+			elif s.event=="V04" and key=="sacrifice" and s.fire>1:
+				s.fire-=1
+				s.gold+=12
+			elif s.event=="V05" and key=="scrap":
+				s.gold+=5
+			elif s.event=="V06" and key=="beacon" and index in range(equipment().size()) and equipment()[index].id:
+				if not forge(index):
+					return false
+				s.forge_fee=2
+				return true
 			elif s.event=="V01" and key=="crate" and s.gold>=3 and index in range(3):
 				s.bag.append(s.candidates.event[index])
 				s.gold-=3
@@ -391,8 +497,9 @@ func forge(index: int) -> bool:
 	if s.phase!="map" or s.stage not in [2,5] or index not in range(equipment().size()):
 		return false
 	s.reforge=equipment()[index]
+	s.forge_fee=0
 	var owner_gear:=_inventory(s.reforge.id)
-	var pool:=DB.ITEMS.keys().filter(func(i):return i!=s.reforge.item and (s.reforge.id==0 or i not in owner_gear))
+	var pool:=items().filter(func(i):return i!=s.reforge.item and (s.reforge.id==0 or i not in owner_gear))
 	s.forge=_draw(pool,"forge/%s/%s"%[s.stage,s.reforge.item])
 	s.phase="forge"
 	return true
@@ -402,6 +509,8 @@ func recast(index: int) -> bool:
 		return false
 	if index>=0:
 		_inventory(s.reforge.id)[s.reforge.slot]=s.forge[index]
+	s.gold+=s.forge_fee
+	s.forge_fee=0
 	s.forge=[]
 	s.reforge={}
 	_next()

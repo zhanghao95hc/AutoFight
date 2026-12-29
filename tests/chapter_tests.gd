@@ -27,7 +27,7 @@ func finish(b: Act) -> void:
 
 func open_party(number:=17) -> Journey:
 	var j:=Journey.new()
-	j.begin(number)
+	j.begin(number,-1)
 	check(j.enter("N1"),"first shop")
 	check(j.buy(0) and j.buy(1) and j.merge(1,"A") and j.buy(2,"I7"),"purchase starter")
 	return j
@@ -98,7 +98,7 @@ func test_retry() -> void:
 
 func test_statue() -> void:
 	var j:=Journey.new()
-	j.begin(87)
+	j.begin(87,-1)
 	j.s.stage=6
 	j._options()
 	check(j.enter("B"),"boss")
@@ -166,7 +166,7 @@ func play(seed_value: int, extra: bool) -> void:
 	check(j.s.phase=="won","first act complete")
 
 func test_roster() -> void:
-	for code in DB.POOL:
+	for code in DB.P1_POOL:
 		for branch in ["A","B"]:
 			var j:=open_party()
 			j.find(2).code=code
@@ -205,7 +205,7 @@ func test_decisions() -> void:
 	check(a.reroll() and a.s.gold==7 and a.deploy_lock(),"R23 first roll")
 	check(a.settle(Act.new(a.s.locked_battle),true) and a.dismiss() and a.reroll() and a.s.gold==5,"no repeated discount")
 	var j:=Journey.new()
-	j.begin(11)
+	j.begin(11,-1)
 	check(j.enter("N1"),"full bench")
 	j.s.gold=45
 	check(j.buy(0),"reserve shield")
@@ -225,7 +225,7 @@ func test_visits() -> void:
 	for key in ["V01","V02"]:
 		for action in ["boat","crate"] if key=="V01" else ["trade","U01","U02"]:
 			var j:=Journey.new()
-			j.begin(6)
+			j.begin(6,-1)
 			j.s.stage=2
 			j.s.event=key
 			j._options()
@@ -240,7 +240,7 @@ func test_visits() -> void:
 				"crate":check(j.s.gold==7 and j.s.bag.size()==2,"crate income")
 				_:check(j.bench().size()==1 and j.bench()[0].code==action,"volunteer")
 	var j:=Journey.new()
-	j.begin(88)
+	j.begin(88,-1)
 	j.s.stage=2
 	j.s.bag=["I06","I04"]
 	check(j.equip(2,0) and j.equip(2,0) and j.forge(0),"forge")
@@ -251,7 +251,7 @@ func test_visits() -> void:
 	j.s.stage=5
 	check(not j.visit("heal") and j.forge(1) and j.recast(-1) and j.find(2).gear[1]=="I04","camp keep")
 	var k:=Journey.new()
-	k.begin(20)
+	k.begin(20,-1)
 	k.s.stage=5
 	k.s.fire=2
 	check(k.visit("heal") and k.s.stage==6 and k.s.fire==3,"heal at camp")
