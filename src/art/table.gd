@@ -17,6 +17,7 @@ var last_event := 0
 var active_map := ""
 var lift := 0.0
 var battle
+var framing := "battle"
 
 func _ready() -> void:
 	var world := WorldEnvironment.new()
@@ -71,11 +72,21 @@ func align_camera() -> void:
 	var yaw := deg_to_rad(13.0+rotation_index*90.0)
 	var pitch := deg_to_rad(46)
 	var scale_px := (92.0 if rotation_index%2==0 else 80.0) * zoom
+	var center:=Vector2(616,466)
+	if framing=="prep":
+		center=Vector2(635,371)
+		yaw=deg_to_rad(9.0+rotation_index*90.0)
+		scale_px=(71.0 if rotation_index%2==0 else 62.0)*zoom
+	elif framing=="title":
+		center=Vector2(1075,467)
+		yaw=deg_to_rad(-24+sin(ambient*0.13)*4)
+		pitch=deg_to_rad(32)
+		scale_px=143.0
 	camera.size=900.0/scale_px
 	var view := Vector3(sin(yaw)*cos(pitch),sin(pitch),cos(yaw)*cos(pitch))
 	camera.position=view*26
 	camera.look_at(Vector3.ZERO, Vector3.UP)
-	camera.position += camera.basis.x*(184-pan.x)/scale_px + camera.basis.y*(16+pan.y)/scale_px
+	camera.position += camera.basis.x*(800-center.x-pan.x)/scale_px + camera.basis.y*(center.y-450+pan.y)/scale_px
 
 func reset_camera() -> void:
 	rotation_index=0
@@ -95,16 +106,11 @@ func attach(sim) -> void:
 		add_child(land)
 		land.build(grid)
 	for key in pieces.keys():
-		if not sim.by_id.has(key) or pieces[key].get_meta("code")!=sim.unit(key).code:
+		if not sim.by_id.has(key) or pieces[key].get_meta("code")!=_appearance(sim.unit(key)):
 			pieces[key].free()
 			pieces.erase(key)
 	for u in sim.units:
-		if not pieces.has(u.id):
-			var piece := Piece.new()
-			add_child(piece)
-			piece.build(u)
-			piece.set_meta("code",u.code)
-			pieces[u.id]=piece
+		ensure_piece(u)
 		var actor: Piece = pieces[u.id]
 		actor.position=pos(u.pos)
 		actor.facing=0 if u.enemy else PI
@@ -113,6 +119,18 @@ func attach(sim) -> void:
 		actor.last_swing=-100
 		actor.visible=true
 		actor.pose(u,sim.tick,Vector3.ZERO,ambient,1.0,false,false)
+	land.sync_tiles(sim.grid)
+
+func _appearance(u) -> Array:
+	return [u.code,u.branch,u.elite,u.is_copy]
+
+func ensure_piece(u) -> void:
+	if not pieces.has(u.id):
+		var piece := Piece.new()
+		add_child(piece)
+		piece.build(u)
+		piece.set_meta("code",_appearance(u))
+		pieces[u.id]=piece
 
 func pos(p: Vector2i) -> Vector3:
 	return Landscape.world(p,grid)
@@ -130,7 +148,7 @@ func cell_at(xy: Vector2) -> Vector2i:
 	for level in [0.18,0.04,0.0,-0.08]:
 		var hit: Vector3 = ray+dir*((level-ray.y)/dir.y)
 		var p := Vector2i(floori(hit.x+5.0),floori(hit.z+4.0))
-		if grid.valid(p) and is_equal_approx(pos(p).y,level):
+		if Grid.inside(p) and is_equal_approx(pos(p).y,level):
 			return p
 	return Grid.NONE
 
@@ -158,7 +176,14 @@ func pick(xy: Vector2, allies_only := false) -> int:
 func update_pose(dt: float, time: float, active: bool, selected: int,
 		drag_id: int, hovered: Vector2i, preflight := -1.0) -> void:
 	ambient += dt
+	if framing=="title":
+		align_camera()
 	land.animate(ambient)
+	if land.mill:
+		land.mill.visible=rotation_index!=1
+	land.sync_tiles(battle.grid)
+	for u in battle.units:
+		ensure_piece(u)
 	landing_mark.visible=false
 	while last_event < battle.events.size():
 		var e: Dictionary=battle.events[last_event]
@@ -204,6 +229,11 @@ func update_pose(dt: float, time: float, active: bool, selected: int,
 				for e in battle.events.slice(maxi(0,battle.events.size()-30)):
 					if e.key=="guard" and e.dst==u.id:
 						face=pos(battle.unit(e.src).pos)-base
+		if u.code=="B01":
+			face=Vector3.FORWARD*-1
+			actor.crest.visible=not battle.fractured
+			if battle.smash_due>battle.tick:
+				actor.last_swing=battle.smash_due
 		actor.position=base
 		face.y=0
 		actor.pose(u,time,face,ambient,dt,active,selected==u.id)

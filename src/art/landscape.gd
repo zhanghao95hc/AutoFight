@@ -10,6 +10,10 @@ const EARTH = ["#b19866","#bba571","#bd9e69","#ad9260"]
 var rng := RandomNumberGenerator.new()
 var forms := Forms.new()
 var glints: Node3D
+var mill: Node3D
+var sails: Node3D
+var barrels: Dictionary={}
+var lamps: Array[Node3D]=[]
 
 static func world(p: Vector2i, g: Grid) -> Vector3:
 	var height: float = {"hill":0.18,"river":-0.08,"bridge":0.04}.get(g.at(p),0.0)
@@ -63,13 +67,13 @@ func _bridge() -> void:
 			forms.box(Vector3(_r(-0.68,0.68),0.042,z+_r(-0.05,0.05)),Vector3(_r(0.08,0.40),0.003,0.008),Color("#72482f"))
 
 func _water() -> void:
-	forms.box(Vector3(0,-0.26,0),Vector3(32,0.34,2.02),Color("#1c747a"))
+	forms.box(Vector3(0,-0.26,0),Vector3(32,0.34,2.02),Color("#175379"))
 	var ripples := Forms.new()
 	for i in 450:
 		var p := Vector3(_r(-10,10),-0.077,_r(-0.98,0.98))
 		if absf(p.x)<1.18:
 			continue
-		var color := _pick(["#458d85","#369da0","#1a6778","#4a9d9d"])
+		var color := _pick(["#44869e","#3878a3","#1c4d68","#6c9ab4"])
 		if absf(p.z)>0.80:
 			color = _pick(["#86bbab","#afcfac","#469b84"])
 		ripples.box(p,Vector3(_r(0.05,0.34),0.004,_r(0.008,0.037)),color)
@@ -92,6 +96,23 @@ func _tile(cell: Vector2i, grid: Grid) -> void:
 	var y := cell.y
 	var path := x in [4,5] or (x in [3,6] and y in [2,5])
 	var c := _pick(EARTH) if path else _pick(SOD)
+	if t=="wall":
+		for i in 4:
+			forms.box(p+Vector3.UP*(0.13+i*0.26),Vector3(0.91 if i%2==0 else 0.98,0.25,0.89),_pick(ROCK))
+		forms.box(p+Vector3.UP*1.09,Vector3(1.0,0.105,0.97),Color("#37393a"))
+	elif t=="barrel":
+		var node:=Node3D.new()
+		node.position=p
+		add_child(node)
+		barrels[cell]=node
+		var drum:=Forms.new()
+		drum.post(Vector3.UP*0.39,Vector3(0.61,0.78,0.61),Color("#a3361b"))
+		for h in [0.09,0.65,0.77]:
+			drum.post(Vector3.UP*h,Vector3(0.65,0.067,0.65),Color("#28282b"))
+		drum.post(Vector3.UP*0.815,Vector3(0.54,0.035,0.54),Color("#472313"))
+		drum.box(Vector3(0,0.40,0.304),Vector3(0.22,0.22,0.025),Color("#ffe36b"),Vector3(0,0,45))
+		drum.point(Vector3(0.13,0.91,0),Vector3(0.13,0.31,0.16),Color("#ffb431"))
+		drum.bake(node)
 	if t=="hill":
 		c = Color("#cfaf77")
 		forms.box(p-Vector3.UP*0.24,Vector3(0.985,0.39,0.985),Color("#776751"))
@@ -123,6 +144,7 @@ func build(grid: Grid) -> void:
 	var river := grid.map_id=="M02"
 	if river:
 		_water()
+		_waystation()
 	for side in [-1,1]:
 		forms.box(Vector3(0,-0.82,side*8.0),Vector3(36,1.25,14.01 if river else 16.01),Color("#526139"))
 	for y in 8:
@@ -136,10 +158,12 @@ func build(grid: Grid) -> void:
 		if absf(p.x)<1.38 and absf(p.z)<8.46:
 			continue
 		var far := absf(p.x)>6.55 or p.z< -5.6 or p.z>7
-		var Vector3 := rng.randf()
-		if Vector3<0.33 and (absf(p.x)>1.25 or absf(p.z)>8):
+		var dressing := rng.randf()
+		if river and p.distance_to(Vector3(6.65,-0.18,1.9))<1.34:
+			continue
+		if dressing<0.33 and (absf(p.x)>1.25 or absf(p.z)>8):
 			_pine(p,_r(1.55,3.8) if far else _r(0.38,1.14),rng.randf()<0.18)
-		elif Vector3<0.58:
+		elif dressing<0.58:
 			_stone(p,_r(0.42,1.55) if far else _r(0.18,0.62))
 		else:
 			forms.taper(p,Vector3(1.22,0.25,1.24),_pick(["#68753e","#485e3d","#445937","#374e39"]),Vector3(0,_r(0,40),0))
@@ -160,5 +184,83 @@ func build(grid: Grid) -> void:
 	forms.bake(self)
 
 func animate(t: float) -> void:
+	if sails:
+		sails.rotation.z=t*0.52
 	if glints:
 		glints.position.x = 0.12*sin(t*0.65)
+	for i in lamps.size():
+		lamps[i].scale.y=0.94+sin(t*7+i)*0.11+cos(t*12+i)*0.04
+
+func sync_tiles(board: Grid) -> void:
+	for cell in barrels:
+		barrels[cell].visible=board.at(cell)=="barrel"
+
+func _waystation() -> void:
+	_windmill()
+	var post:=Vector3(-5.63,0.0,1.42)
+	forms.box(post+Vector3.UP*0.35,Vector3(0.1,1.15,0.13),Color("#573228"),Vector3(0,0,8))
+	for i in 2:
+		var p:=post+Vector3(-i*0.12,0.64+i*0.19,0.09)
+		forms.box(p,Vector3(0.74+i*0.22,0.18,0.086),Color("#984f2f"),Vector3(0,0,8-14*i))
+		for d in [-1,1]:
+			forms.box(p+Vector3(d*0.19,0,0.05),Vector3(0.08,0.045,0.02),Color("#dec48a"))
+	for sign_x in [-1,1]:
+		for sign_z in [-1,1]:
+			var p:=Vector3(1.18*sign_x,0,4.38*sign_z)
+			forms.box(p+Vector3.UP*0.22,Vector3(0.38,0.83,0.38),Color("#504c43"))
+			forms.box(p+Vector3.UP*0.65,Vector3(0.51,0.10,0.51),Color("#927553"))
+			forms.taper(p+Vector3.UP*0.79,Vector3(0.39,0.2,0.39),Color("#413024"),Vector3(180,0,0))
+			var flame:=Node3D.new()
+			flame.position=p+Vector3.UP*0.87
+			add_child(flame)
+			lamps.append(flame)
+			var f:=Forms.new()
+			f.point(Vector3.UP*0.16,Vector3(0.26,0.42,0.25),Color("#ff7324"),Vector3(0,0,-12))
+			f.point(Vector3(0,0.14,0.065),Vector3(0.17,0.31,0.17),Color("#ffe68b"))
+			f.bake(flame,false,true)
+			var light:=OmniLight3D.new()
+			light.light_color=Color("#ff9b32")
+			light.light_energy=1.2
+			light.omni_range=1.7
+			light.position=Vector3.UP*0.18
+			flame.add_child(light)
+			for i in 9:
+				var pt:=Vector3(sign_x*_r(1.45,4.9),-0.08,sign_z*_r(1.02,1.17))
+				_stone(pt,_r(0.09,0.31))
+	for i in 7:
+		var p:=Vector3(-5.83+0.13*i,0.015,-2.1+i*0.52)
+		forms.box(p,Vector3(0.67,0.065,0.47),_pick(WOOD))
+
+func _windmill() -> void:
+	mill=Node3D.new()
+	add_child(mill)
+	mill.position=Vector3(6.65,-0.18,1.9)
+	mill.rotation.y=-0.45
+	var f:=Forms.new()
+	var wall:=Color("#f1ce92")
+	var frame:=Color("#63392b")
+	var roof:=Color("#993829")
+	f.taper(Vector3.UP*0.9,Vector3(1.23,1.8,1.23),wall)
+	f.post(Vector3.UP*0.15,Vector3(1.34,0.39,1.34),Color("#635652"))
+	f.post(Vector3.UP*1.66,Vector3(1.08,0.2,1.08),frame)
+	f.point(Vector3.UP*2.09,Vector3(1.53,0.88,1.53),roof)
+	f.point(Vector3.UP*2.53,Vector3(0.29,0.47,0.29),Color("#d69840"))
+	f.box(Vector3(0,0.61,0.56),Vector3(0.37,0.64,0.15),frame)
+	f.rod(Vector3(0,1.64,0.36),Vector3(0,1.64,0.84),0.17,frame)
+	for d in [-1,1]:
+		f.box(Vector3(d*0.5,1.12,0),Vector3(0.13,0.31,0.22),frame)
+		f.box(Vector3(d*0.57,1.12,0),Vector3(0.03,0.23,0.15),Color("#feb550"))
+	f.bake(mill)
+	sails=Node3D.new()
+	mill.add_child(sails)
+	sails.position=Vector3(0,1.64,0.87)
+	for i in 4:
+		var axis:=Vector3.UP.rotated(Vector3.BACK,i*PI/2)
+		var crossbar:=Vector3.RIGHT.rotated(Vector3.BACK,i*PI/2)
+		f.rod(Vector3.ZERO,axis*1.08,0.062,frame)
+		for j in 5:
+			var root:=axis*(0.39+j*0.146)
+			f.box(root+crossbar*0.13,Vector3(0.24,0.14,0.035),wall if j!=3 else roof,Vector3(0,0,90*i))
+			f.rod(root,root+crossbar*0.27,0.014,frame)
+	f.oval(Vector3(0,0,0.04),Vector3.ONE*0.24,Color("#d68a3f"))
+	f.bake(sails)

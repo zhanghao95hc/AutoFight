@@ -98,6 +98,9 @@ func _alarms() -> void:
 					arrow(foot(u.id),p,DANGER,true)
 				var x:=p.x+60 if p.x<1030 else p.x-154
 				var y:=p.y-18
+				if ready_for_small_board():
+					x=p.x-222 if p.x<612 else p.x+126
+					y=p.y+7
 				var edge:=x if x>p.x else x+94
 				draw_line(p+Vector2(31 if x>p.x else -31,0),Vector2(edge,y+14),Color("#ff8056"),2.5,true)
 				rect(x,y,94,28,Color("#471d18eb"))
@@ -115,6 +118,9 @@ func _alarms() -> void:
 		if u.fortify>b.tick:
 			ring(foot(u.id),36,Color("#ffc569"),4.2)
 
+func ready_for_small_board() -> bool:
+	return game.table.framing=="prep"
+
 func _tags() -> void:
 	var b = game.sim
 	label_rects.clear()
@@ -122,12 +128,16 @@ func _tags() -> void:
 	for u in b.units:
 		if u.hp<=0:
 			continue
-		var p: Vector2=game.table.project(game.table.pieces[u.id].position+Vector3.UP*1.41)
+		var p: Vector2=game.table.project(game.table.pieces[u.id].position+Vector3.UP*(2.15 if u.code=="B01" else 1.41))
 		var hp_color := DANGER if u.enemy else TEAL
 		var name_on: bool=ready or game.show_all or game.selected==u.id or game.clock.paused
 		var status := ""
 		if u.stun>b.tick:
 			status="眩晕"
+		elif u.silenced>b.tick:
+			status="沉默"
+		elif u.burns and not u.act.begins_with("U"):
+			status="燃烧"
 		elif u.hidden:
 			status="隐蔽"
 		elif u.act in ["stab","leap"] and not ready:
@@ -137,7 +147,7 @@ func _tags() -> void:
 		elif u.taunt_id>0:
 			status="嘲讽"
 		var label: String=status if status else u.title
-		var w:=64.0
+		var w:=maxf(64.0,label.length()*15+6) if name_on or status else 64.0
 		var h:=31.0 if name_on or status else 12.0
 		var r := Rect2(roundf(p.x-w/2),maxf(82,roundf(p.y-h+9)),w,h)
 		for other in label_rects:

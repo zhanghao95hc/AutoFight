@@ -49,17 +49,36 @@ func _bow(f,longbow: bool) -> void:
 
 func build(u) -> void:
 	var f := Forms.new()
+	if u.code in ["B01","S01","S03"]:
+		_special(u)
+		return
+	if u.branch or u.elite or u.is_copy:
+		var rim:=Color("#abd8ff") if u.is_copy else GOLD
+		f.post(Vector3.UP*0.035,Vector3(0.87,0.065,0.87),rim)
+		for d in [-1,1]:
+			if u.branch=="B":
+				f.rod(Vector3(d*0.17,0.74,-0.18),Vector3(d*0.28,1.4,-0.2),0.044,rim)
+				f.box(Vector3(d*0.29,1.23,-0.24),Vector3(0.19,0.32,0.045),Color("#44dfd1"),Vector3(0,0,-10*d))
+			else:
+				f.point(Vector3(0.26*d,1.21,-0.035),Vector3(0.13,0.3,0.13),rim,Vector3(0,0,-27*d))
+		f.bake(rig)
 	var side := Color("#c53e28") if u.enemy else Color("#148ab0")
 	var trim := Color("#ff7753") if u.enemy else Color("#6af4f4")
 	var plate := Color("#554858") if u.enemy else Color("#5f8195")
 	var metal := Color("#907f73") if u.enemy else STEEL
-	var shield: bool = u.code in ["U01","E03"]
+	var shield: bool = u.code in ["U01","E03","U10"]
 	ranged = u.reach>1
 	winged = u.code=="E04"
-	var hood: bool = winged or ranged
-	if u.code=="U04":
+	var hood: bool = winged or ranged or u.code=="U05"
+	if u.code in ["U04","U05","U06"]:
 		side=Color("#18896c")
 		plate=Color("#314f54")
+	if u.code in ["U07","U08"]:
+		side=Color("#e58224")
+		plate=Color("#264560")
+	if u.code=="U10":
+		side=Color("#3355a0")
+		plate=Color("#392d60")
 	if winged:
 		plate=Color("#382844")
 		metal=Color("#935666")
@@ -95,6 +114,19 @@ func build(u) -> void:
 	f.rod(Vector3(-0.207,0.635,0),Vector3(-0.258,0.527,0.183),0.117,LEATHER)
 	if shield:
 		_shield(f,side,metal)
+		if u.branch=="A":
+			f.box(Vector3(-0.26,0.57,0.24),Vector3(0.52,0.75,0.1),plate,Vector3(-7,-25,0))
+			f.box(Vector3(-0.26,0.9,0.31),Vector3(0.57,0.08,0.12),GOLD,Vector3(-7,-25,0))
+		elif u.branch=="B":
+			f.box(Vector3(-0.42,0.45,0.34),Vector3(0.066,0.43,0.05),trim,Vector3(-15,0,-12))
+	elif u.code in ["U02","U05"] and u.branch=="B":
+		var offhand:=Node3D.new()
+		torso.add_child(offhand)
+		offhand.position=Vector3(-0.28,0.56,0.02)
+		offhand.rotation=Vector3(0.41,-0.12,0.53)
+		var blade:=Forms.new()
+		_sword(blade,false,false)
+		blade.bake(offhand)
 	# Mantle, neckcloth, fastener and the emblem on the back.
 	f.taper(Vector3(0,0.535,-0.189),Vector3(0.51,0.46,0.16),side,Vector3(17,0,0))
 	f.box(Vector3(0,0.535,-0.278),Vector3(0.16,0.16,0.023),GOLD,Vector3(17,0,45))
@@ -104,7 +136,7 @@ func build(u) -> void:
 		f.oval(Vector3(0,1.002,-0.058),Vector3(0.544,0.518,0.49),side if not winged else plate)
 		f.taper(Vector3(0,1.082,0.055),Vector3(0.514,0.145,0.486),plate if winged else side)
 		f.box(Vector3(0,0.887,0.193),Vector3(0.311,0.106,0.099),side)
-		if ranged:
+		if u.code in ["U03","U04","E02"]:
 			f.post(Vector3(-0.176,0.613,-0.204),Vector3(0.148,0.48,0.149),LEATHER,Vector3(0,0,-18))
 			for j in 3:
 				f.rod(Vector3(-0.16,0.66,-0.22),Vector3(-0.15-j*0.057,0.985,-0.26),0.027,GOLD)
@@ -134,10 +166,31 @@ func build(u) -> void:
 	arm.position=Vector3(0.24,0.613,0)
 	f.rod(Vector3.ZERO,Vector3(0,-0.035,0.24),0.127,LEATHER)
 	f.oval(Vector3(0,0,0.24),Vector3.ONE*0.136,metal)
-	if ranged:
+	if u.code in ["U06","U07","E05","U10"]:
+		f.rod(Vector3(0,-0.50,0.24),Vector3(0,0.78,0.24),0.065,LEATHER)
+		f.taper(Vector3(0,0.63,0.24),Vector3(0.30,0.24,0.30),GOLD if u.code=="U10" else plate)
+		f.oval(Vector3(0,0.81,0.24),Vector3(0.21,0.29,0.21),Color("#92ff9a") if u.code=="U06" else (GOLD if u.code=="U10" else Color("#ff590e")))
+		if u.code=="U06":
+			for sx in [-1,1]:
+				f.rod(Vector3(0,0.58,0.24),Vector3(sx*0.21,0.97,0.24),0.037,GOLD)
+	elif u.code=="U08":
+		f.post(Vector3(-0.15,0,0.36),Vector3(0.30,0.72,0.30),INK,Vector3(80,0,0))
+		f.post(Vector3(-0.15,0.06,0.67),Vector3(0.37,0.11,0.37),GOLD,Vector3(80,0,0))
+		f.post(Vector3(-0.15,0.07,0.735),Vector3(0.205,0.04,0.205),INK,Vector3(80,0,0))
+	elif ranged:
 		_bow(f,u.code=="U04")
 	else:
-		_sword(f,u.code=="U02",u.enemy)
+		_sword(f,u.code=="U02" and u.branch!="B",u.enemy)
+	if u.branch=="A" and u.code in ["U02","U05"]:
+		arm.scale=Vector3(1.65,1.18,1)
+	elif u.branch and u.code in ["U03","U04"]:
+		arm.scale=Vector3(1.24,1.20,1) if u.branch=="A" else Vector3(1,1,1.18)
+		if u.branch=="B":
+			f.box(Vector3(-0.14,0.14,0.17),Vector3(0.23,0.25,0.23),GOLD)
+	elif u.branch and u.code in ["U06","U10","U07"]:
+		f.post(Vector3(0,0.83,0.24),Vector3(0.41,0.045,0.41),GOLD,Vector3(32 if u.branch=="A" else -32,0,0))
+	elif u.branch and u.code=="U08":
+		f.post(Vector3(0.04,0.13,0.41),Vector3(0.18,0.54,0.18),GOLD,Vector3(62,0,0))
 	f.bake(arm)
 	facing = 0.0 if u.enemy else PI
 	rig.rotation.y=facing
@@ -147,6 +200,13 @@ func pose(u, time: float, face: Vector3, t: float, delta: float, active: bool, s
 	var dying := clampf((time-u.death)/9.0,0,1) if u.death>=0 else 0.0
 	visible = dying<1
 	if not visible:
+		return
+	if u.code in ["B01","S01","S03"]:
+		if u.code!="B01" and face.length_squared()>0.0001:
+			rotation.y=lerp_angle(rotation.y,atan2(face.x,face.z),minf(1.0,delta*20))
+		var impulse:=sin(PI*clampf((time-last_swing)/10.0,0,1))
+		torso.rotation.x=impulse*0.33-0.05*sin(t*3.0)
+		scale=Vector3.ONE*(1.0-dying*0.88)
 		return
 	var moving: bool = u.act=="walk" and active
 	var winding: bool = u.act not in ["","walk","leap"] and active
@@ -169,3 +229,49 @@ func pose(u, time: float, face: Vector3, t: float, delta: float, active: bool, s
 	rig.rotation.z = 0.26*sin(time*1.8) if u.stun>time else 0.0
 	rotation.x=-dying*1.32
 	scale = Vector3.ONE*(1.0-dying*0.88)*(1.055 if selected else 1.0)
+
+func _special(u) -> void:
+	var f:=Forms.new()
+	var stone:=Color("#61636a")
+	var base:=Color("#483b33")
+	add_child(rig)
+	rig.add_child(torso)
+	torso.add_child(crest)
+	torso.add_child(arm)
+	f.post(Vector3.UP*0.053,Vector3(0.94,0.106,0.94),Color("#ce5227") if u.enemy else Color("#7ef5df"))
+	f.post(Vector3.UP*0.10,Vector3(0.84,0.07,0.84),base)
+	f.bake(rig)
+	if u.code=="B01":
+		for d in [-1,1]:
+			f.box(Vector3(0.23*d,0.38,0),Vector3(0.36,0.49,0.47),stone)
+			f.box(Vector3(0.23*d,0.32,0.04),Vector3(0.39,0.095,0.50),GOLD)
+			f.box(Vector3(0.58*d,1.21,0),Vector3(0.4,0.45,0.62),base,Vector3(0,0,-14*d))
+			f.box(Vector3(0.63*d,1.17,0),Vector3(0.41,0.085,0.67),GOLD)
+			f.box(Vector3(0.55*d,0.96,0.22),Vector3(0.35,0.46,0.50),stone)
+			f.box(Vector3(0.55*d,0.78,0.44),Vector3(0.39,0.36,0.39),INK)
+			f.point(Vector3(0.39*d,1.84,0),Vector3(0.19,0.59,0.23),GOLD,Vector3(0,0,-24*d))
+		f.box(Vector3(0,0.97,0),Vector3(0.89,0.89,0.56),stone)
+		f.box(Vector3(0,1.58,0),Vector3(0.67,0.58,0.61),base)
+		f.box(Vector3(0,1.6,0.315),Vector3(0.53,0.116,0.065),Color("#ff470a"))
+		f.box(Vector3(0,1.79,0),Vector3(0.79,0.1,0.73),GOLD)
+		f.box(Vector3(0,1.86,0),Vector3(0.73,0.102,0.63),stone)
+		f.box(Vector3(0,1.03,0.31),Vector3(0.34,0.34,0.12),Color("#fb5821"),Vector3(0,0,45))
+		f.bake(torso)
+		for i in 3:
+			f.box(Vector3(0,0.79+0.202*i,0.38),Vector3(0.74+0.065*i,0.18,0.15),GOLD)
+		f.box(Vector3(0,1.0,0.49),Vector3(0.3,0.3,0.10),base,Vector3(0,0,45))
+		f.bake(crest)
+	elif u.code=="S01":
+		var fur:=Color("#ffeeaa")
+		f.oval(Vector3.UP*0.48,Vector3(0.35,0.37,0.69),fur)
+		f.oval(Vector3(0,0.75,0.22),Vector3(0.26,0.35,0.33),fur)
+		for d in [-1,1]:
+			f.rod(Vector3(0,0.8,0.22),Vector3(0.32*d,1.16,0.21),0.053,GOLD)
+			f.rod(Vector3(0.16*d,0.96,0.22),Vector3(0.10*d,1.17,0.17),0.04,GOLD)
+			for z in [-0.2,0.2]:
+				f.post(Vector3(0.11*d,0.26,z),Vector3(0.08,0.39,0.08),LEATHER)
+	else:
+		f.taper(Vector3.UP*0.34,Vector3(0.68,0.45,0.68),LEATHER)
+		f.post(Vector3(0,0.62,0.10),Vector3(0.43,0.82,0.43),INK,Vector3(66,0,0))
+		f.post(Vector3(0,0.75,0.42),Vector3(0.46,0.10,0.46),GOLD,Vector3(66,0,0))
+	f.bake(torso)

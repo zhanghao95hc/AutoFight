@@ -207,10 +207,14 @@ func _intercepts() -> void:
 		g.pos = step
 		g.hidden = false
 		g.guard_ready = tick+120
+		_on_guard(g,t)
 		t.stun = maxi(t.stun,tick+20)
 		record("guard",g.id,t.id,g.title+"拦截"+t.title+" · 眩晕 1 秒","C05",{"ward":g.ward,"until":t.stun})
 		_cancel(t,"护卫拦截")
 	_adjacent = _proximity()
+
+func _on_guard(_g: Unit,_t: Unit) -> void:
+	pass
 
 func _refresh() -> void:
 	for u in units:
@@ -361,6 +365,10 @@ func _release(u: Unit) -> void:
 			u.fortify = tick+80
 			record("shield",u.id,u.id,"关门兵架盾 · 减伤 40%",act)
 
+func _legal_release(u: Unit) -> bool:
+	var reach := grid.radius(u.pos,u.reach) if u.act=="attack" else u.reach
+	return alive(u.target) and grid.in_range(u.pos,unit(u.target).pos,reach)
+
 func _commit_actions() -> void:
 	for mark in _cancelled:
 		if mark[2]==tick:
@@ -369,8 +377,7 @@ func _commit_actions() -> void:
 		if u.hp<=0 or u.act in ["","walk","leap"] or u.stun>tick:
 			continue
 		if u.act not in ["U01","U02","E03"]:
-			var reach := grid.radius(u.pos,u.reach) if u.act=="attack" else u.reach
-			if not alive(u.target) or not grid.in_range(u.pos,unit(u.target).pos,reach):
+			if not _legal_release(u):
 				var old := u.act
 				_cancel(u,"目标消失或离开射程")
 				u.next_ai = tick+2
@@ -467,6 +474,12 @@ func _crosses_reserved_edge(p: Vector2i, q: Vector2i) -> bool:
 			return true
 	return false
 
+func _period(u: Unit) -> int:
+	return u.period
+
+func _move_cost(_u: Unit,q: Vector2i) -> int:
+	return grid.cost(q)
+
 func _decide() -> void:
 	var taken := occupied()
 	var requests := []
@@ -489,8 +502,9 @@ func _decide() -> void:
 			requests.append({"u":u,"to":choice.path[0]})
 		elif tick>=u.next_attack and u.focus:
 			u.blocked = 0
-			_start(u,"attack",u.focus,clampi(ceili(u.period*0.30),3,8))
-			u.next_attack = tick+u.period
+			var period:=_period(u)
+			_start(u,"attack",u.focus,clampi(ceili(period*0.30),3,8))
+			u.next_attack = tick+period
 			u.parent_event = record("windup",u.id,u.focus,u.title+"准备普攻 → "+unit(u.focus).title,"attack")
 		else:
 			u.next_ai = mini(tick+10,u.next_attack)
@@ -502,7 +516,7 @@ func _decide() -> void:
 			continue
 		taken[req.to] = u.id
 		u.blocked = 0
-		_start(u,"walk",0,grid.cost(req.to))
+		_start(u,"walk",0,_move_cost(u,req.to))
 		u.dest = req.to
 		record("move",u.id,0,u.title+"移动至 "+Grid.label(req.to),"",{"to":req.to,"until":u.due})
 

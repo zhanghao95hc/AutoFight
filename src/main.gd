@@ -132,7 +132,7 @@ func fight() -> void:
 	phase="intro"
 	intro=1.0
 	preview=false
-	last_command=sim.unit(1).cmd
+	last_command=sim.unit(1).cmd if sim.unit(1) else "C00"
 	clock.paused=false
 
 func resume_battle() -> void:

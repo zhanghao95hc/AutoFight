@@ -103,7 +103,7 @@ func _side() -> void:
 			rect(left+77,332,1,44,RULE)
 	rule(X,396,W)
 	tx(Roster.STATS[u.code][8],X,431,20,GOLD,-1,HORIZONTAL_ALIGNMENT_LEFT,1)
-	tx("敌方行动" if u.enemy else "一星技能",X,430,15,DIM,W,END)
+	tx("敌方行动" if u.enemy else "二星技能" if u.branch else "一星技能",X,430,15,DIM,W,END)
 	wrap_text(Roster.STATS[u.code][9],X,460,W,16,PAPER,23)
 	rule(X,508,W)
 	if ready:
