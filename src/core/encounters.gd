@@ -14,6 +14,10 @@ var west_due:=0
 var west_col:=-1
 var breath_due:=0
 var breath_rows: Array=[]
+# Retain the last resolved footprint for the fading impact and for replay seeks.
+var scorch_rows: Array=[]
+var scorch_tick:=-100
+var toll_tick:=-100
 var furious:=false
 var pools: Array=[]
 
@@ -111,6 +115,8 @@ func _select_rows(b) -> void:
 	b.record("warning",dragon.id,0,"龙息锁定第 "+"、".join(breath_rows.map(func(n):return str(n+1)))+" 行 · 1.8 秒","breath")
 
 func _breath(b) -> void:
+	scorch_tick=b.tick
+	scorch_rows=breath_rows.duplicate()
 	for t in b.targets(dragon,false):
 		if t.pos.y not in breath_rows:
 			continue
@@ -171,6 +177,7 @@ func schedule(b,u: Unit) -> void:
 				west_due=t+20
 				b.record("warning",u.id,0,"西钟锁定 "+char(65+west_col)+" 列")
 			if t==west_due:
+				toll_tick=t
 				for v in b.targets(u,false):
 					if v.pos.x==west_col:
 						b._queue(u,v,160,"west")

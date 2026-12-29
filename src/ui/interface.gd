@@ -321,9 +321,9 @@ func _log() -> void:
 		var y:=239+37*i
 		rule(292,y-25,1014)
 		tx("%6.2f 秒"%(e.tick/20.0),286,y,16,DIM,102,END)
-		tx(e.msg,431,y,17,GOLD if e.key in ["guard","cancel","death","land","end"] else PAPER)
+		tx(e.msg,431,y,17,GOLD if e.key in ["guard","cancel","death","land","end"] else PAPER,443 if e.key=="hit" else 863)
 		if e.key=="hit":
-			tx("生命 %d → %d    护盾 %d → %d"%[e.before,e.after,e.shield_before,e.shield_after],891,y,16,TEAL,411,END)
+			tx("生命 %d → %d    护盾 %d → %d    吸收 %d"%[e.before,e.after,e.shield_before,e.shield_after,e.absorbed],891,y,16,TEAL,411,END)
 	tx("最新事件在上方   ·   滚轮翻阅",294,793,16,DIM)
 	button("scroll:-12",1020,762,132,43,"较新事件",0,16,game.scroll>0)
 	button("scroll:12",1174,762,132,43,"较早事件",0,16,game.scroll<max_scroll)

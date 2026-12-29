@@ -25,6 +25,23 @@ var replay_only:=false
 var review_loss:=0
 var carry_slot:=-1
 var company:=-1
+var profile:=preload("res://src/run/profile.gd").new()
+var tab_index:=0
+var atlas_index:=0
+var bind_key:=-1
+var modal_return:=""
+var report_side:=0
+var report_id:=0
+var guide_step:=0
+var details_open:=true
+var pinned_id:=0
+var slow_active:=false
+var preferred_speed:=1.0
+var mixer:=preload("res://src/art/mix.gd").new()
+var warning_active:=false
+var leaving:=false
+var visited: Dictionary={}
+var drawer:=""
 var official: Journey
 var review_entry: Dictionary={}
 var trial_base: Dictionary={}
@@ -39,20 +56,47 @@ var finale: Node3D
 func _ready() -> void:
 	get_window().min_size=Vector2i(960,540)
 	get_tree().auto_accept_quit=false
+	profile.bind(archive)
+	skip_tips=not profile.prefs.tips
+	add_child(mixer)
+	mixer.setup(profile.prefs)
+	table.in_campaign=true
 	add_child(table)
 	hud.free()
 	hud=ActPanel.new()
 	hud.game=self
 	add_child(hud)
+	get_window().content_scale_aspect=Window.CONTENT_SCALE_ASPECT_EXPAND
+	get_viewport().size_changed.connect(_layout)
+	_layout()
 	home()
+
+func _layout() -> void:
+	table.margin=(get_viewport().get_visible_rect().size-Vector2(1600,900))*.5
+	hud.set_anchors_and_offsets_preset(Control.PRESET_TOP_LEFT)
+	hud.position=table.margin
+	hud.size=Vector2(1600,900)
+	hud.vignette.set_anchors_and_offsets_preset(Control.PRESET_TOP_LEFT)
+	hud.vignette.position=-table.margin
+	hud.vignette.size=get_viewport().get_visible_rect().size
+	table.align_camera()
 
 func _notification(what: int) -> void:
 	if what==NOTIFICATION_WM_CLOSE_REQUEST and is_inside_tree():
-		save_leave()
-		get_tree().quit()
+		shutdown()
 	if what==NOTIFICATION_APPLICATION_FOCUS_OUT and page=="field" and phase=="battle" and auto_run:
 		clock.paused=true
 		save_leave()
+
+func shutdown() -> void:
+	if leaving:return
+	leaving=true
+	save_leave()
+	set_process_input(false)
+	auto_run=false
+	mixer.queue_free()
+	await get_tree().create_timer(.15).timeout
+	get_tree().quit()
 
 func save_leave() -> void:
 	if page=="field" and not replay_only and run.s.get("phase")=="combat":
@@ -62,6 +106,7 @@ func save_leave() -> void:
 func save_run() -> void:
 	if official or replay_only:
 		return
+	profile.note(run.s)
 	if not archive.store(run.s):
 		last_error="未能保存进度，请检查存档目录"
 	else:
@@ -81,6 +126,15 @@ func clear_pick() -> void:
 	panning=false
 
 func clear_ui() -> void:
+	table.reviewing=false
+	modal_return=""
+	bind_key=-1
+	pinned_id=0
+	drawer=""
+	details_open=true
+	if slow_active:
+		clock.speed=preferred_speed
+		slow_active=false
 	clear_pick()
 	checkpoint=false
 	overlay=""
@@ -115,7 +169,9 @@ func home() -> void:
 
 func new_run(number: int) -> void:
 	run.begin(number,company)
-	skip_tips=false
+	skip_tips=not profile.prefs.tips
+	guide_step=0
+	visited.clear()
 	selected=1
 	inspect_id=1
 	clock.speed=1.0
@@ -123,6 +179,7 @@ func new_run(number: int) -> void:
 
 func resume_game() -> void:
 	run.s=resume_data.duplicate(true)
+	profile.note(run.s)
 	sync_state(false)
 
 func sync_state(save:=true) -> void:
@@ -142,6 +199,16 @@ func sync_state(save:=true) -> void:
 			selected=run.front()[0].id if run.front() else 101
 			inspect_id=selected
 			build_prep(false)
+			mixer.cue("deal")
+			var map_id: String=sim.grid.map_id
+			if not visited.has(map_id):
+				visited[map_id]=true
+				if auto_run and not profile.prefs.calm:table.reveal=1.0
+			if run.s.full and run.s.act==1 and run.s.node=="N1" and run.s.contract==0 and not skip_tips and not guide_step and not run.s.roll:
+				for u in sim.units:
+					if u.code=="E02":
+						_focus(u.id)
+						break
 		else:
 			config=run.s.locked_battle.duplicate(true)
 			sim=Act.new(config)
@@ -257,12 +324,15 @@ func command(cmd: String, ward:=0) -> void:
 		toast("请选择另一名上阵团员，不能相互集火跟随")
 
 func deploy(id: int,cell: Vector2i) -> void:
+	pinned_id=0
 	if page=="drill":
 		super.deploy(id,cell)
 		return
 	if official and cell==Grid.NONE:
 		return
 	if run.deploy(id,Grid.label(cell) if cell!=Grid.NONE else "!"):
+		guide_step=1
+		details_open=true
 		selected=id
 		inspect_id=id
 		build_prep()
@@ -270,11 +340,18 @@ func deploy(id: int,cell: Vector2i) -> void:
 		toast("请在第 6～8 行部署，满员后可交换")
 
 func _focus(id: int) -> void:
+	details_open=true
 	inspect_id=id
+	drawer=""
 	if sim.alive(id):
 		selected=id
 
 func cancel() -> void:
+	if overlay in ["settings","atlas","manual","stats","prize_info"]:
+		bind_key=-1
+		overlay=modal_return
+		modal_return=""
+		return
 	page_offset=0
 	clear_pick()
 	choosing=false
@@ -289,6 +366,10 @@ func ask(action: String, title: String, message: String) -> void:
 	open_panel("ask")
 
 func shop_buy(slot: int,cell: String="") -> void:
+	pinned_id=0
+	drawer=""
+	details_open=true
+	guide_step=1
 	if run.s.gold<3:
 		toast("契约需要 3 金")
 		return
@@ -296,6 +377,7 @@ func shop_buy(slot: int,cell: String="") -> void:
 	if cell=="" and run.bench().size()>=8 and run.copies(code).size()>=2:
 		merge_menu(run.copies(code)[0].id,slot)
 	elif run.buy(slot,cell):
+		mixer.cue("coin")
 		var bought: int=run.s.next-1
 		if run.copies(code).size()>=3:
 			inspect_id=run.copies(code)[0].id
@@ -324,6 +406,7 @@ func _merge(branch: String) -> void:
 			if run.find(id).cell:
 				selected=id
 			build_prep()
+			mixer.cue("upgrade")
 			toast("进阶成功 · "+DB.title(run.find(id)))
 	else:
 		toast("当前材料不足")
@@ -394,6 +477,7 @@ func start_review(index:=-1) -> void:
 			break
 	clear_ui()
 	replay_only=true
+	table.reviewing=true
 	page="field"
 	phase="battle"
 	table.framing="battle"
@@ -407,6 +491,7 @@ func seek_review(at: int) -> void:
 		sim.step()
 	if not sim.unit(selected):
 		selected=sim.units[0].id
+	mixer.attach(sim)
 	clock.fraction=0
 	clock.paused=true
 	sim_time=sim.tick
@@ -472,7 +557,13 @@ func fit_gear(id: int,slot: int) -> void:
 func do_action(action: String) -> void:
 	var args:=action.split(":")
 	var key:=args[0]
+	if key not in ["turn","zoom","camera","all","preview"]:pinned_id=0
 	var arg:=args[1] if args.size()>1 else ""
+	if key not in ["seek","zoom","scroll","branch","buy"]:
+		mixer.cue("tap",0.54)
+	if _extra_action(key,arg,args):
+		hud.queue_redraw()
+		return
 	if official and key not in ["trial_back","primary","bag","wear","gear","cmd","choose","hold","close","preview","log","filter","scroll","speed","camera","turn","zoom","help","pause","home","quit","bonds","equipment_page"]:
 		return
 	if key=="home":
@@ -531,8 +622,7 @@ func do_action(action: String) -> void:
 			table.framing="battle"
 			load_stage(3)
 		"quit":
-			save_leave()
-			get_tree().quit()
+			shutdown()
 		"close":cancel()
 		"yes":
 			var confirmed: String=pending.action
@@ -587,6 +677,7 @@ func do_action(action: String) -> void:
 				do_action("refresh")
 		"refresh":
 			if run.reroll():
+				mixer.cue("deal")
 				save_run()
 			else:
 				toast("刷新需要 2 金")
@@ -604,12 +695,18 @@ func do_action(action: String) -> void:
 			gear_idx=-1
 			update_items()
 		"review":start_review()
+		"cue":
+			start_review()
+			if replay_only:seek_review(int(arg.get_slice("-",0)))
 		"review_back":sync_state(false)
 		"seek":seek_review(int(arg))
 		"jump_loss":seek_review(maxi(0,review_loss-60))
 		"jump_end":seek_review(maxi(0,review_entry.tick-100))
 		"boss_jump":seek_review(100 if review_entry.act==3 else 80)
-		"intro_tip":skip_tips=not skip_tips
+		"intro_tip":
+			skip_tips=not skip_tips
+			profile.prefs.tips=not skip_tips
+			profile.save_options()
 		_:
 			if _stage_action(key,arg):
 				sync_state()
@@ -620,6 +717,68 @@ func refresh_hover() -> void:
 	super.refresh_hover()
 	if page!="drill" and (page!="field" or (phase=="ready" and cursor.y>=641)):
 		hover_cell=Grid.NONE
+
+func _extra_action(key: String,arg: String,args: PackedStringArray) -> bool:
+	match key:
+		"settings","atlas","stats","prize_info":
+			modal_return=overlay
+			page_offset=0
+			tab_index=0
+			atlas_index=0
+			report_side=0
+			report_id=int(arg) if arg else selected
+			open_panel(key)
+		"atlas_tab","settings_tab":
+			bind_key=-1
+			tab_index=int(arg)
+			atlas_index=0
+		"atlas_id":atlas_index=int(arg)
+		"toggle":
+			profile.prefs[arg]=not profile.prefs[arg]
+			skip_tips=not profile.prefs.tips
+			profile.save_options()
+		"adjust":
+			var factor:=arg in ["font","scale"]
+			profile.prefs[arg]=clampi(profile.prefs[arg]+int(args[2]),90 if factor else 0,130 if factor else 100)
+			profile.save_options()
+		"defaults":
+			profile.prefs=profile.DEFAULTS.duplicate()
+			profile.keys=profile.BINDINGS.duplicate()
+			profile.save_options()
+			skip_tips=false
+		"bind":bind_key=int(arg)
+		"fullscreen":
+			var window:=get_window()
+			window.mode=Window.MODE_WINDOWED if window.mode==Window.MODE_FULLSCREEN else Window.MODE_FULLSCREEN
+		"guide":
+			skip_tips=false
+			guide_step=0
+			profile.prefs.tips=true
+			profile.save_options()
+			open_panel("help")
+		"report_side":
+			page_offset=0
+			report_side=int(arg)
+		"report_unit":
+			selected=int(arg)
+			cancel()
+			open_panel("log")
+			filter=2
+		"zoom":
+			if page=="drill":return false
+			table.zoom=clampf(table.zoom+float(arg),0.76,1.09)
+			table.align_camera()
+		"all":show_all=not show_all
+		"drawer":drawer="" if drawer==arg else arg
+		"panel":
+			drawer=""
+			details_open=true
+		"speed":
+			preferred_speed=SPEEDS[int(arg)]
+			slow_active=false
+			return false
+		_:return false
+	return true
 
 func _key(e: InputEventKey) -> void:
 	if page=="drill":
@@ -634,6 +793,13 @@ func _key(e: InputEventKey) -> void:
 			do_action("finish")
 		return
 	if e.keycode==KEY_ESCAPE:
+		if not overlay and drawer:
+			drawer=""
+			return
+		if pinned_id and not overlay and not choosing and not preview and not drag_id and gear_idx<0:
+			pinned_id=0
+			details_open=false
+			return
 		if overlay or choosing or preview or drag_id or gear_idx>=0:
 			cancel()
 			preview=false
@@ -655,6 +821,27 @@ func _key(e: InputEventKey) -> void:
 		super._key(e)
 
 func _input(event: InputEvent) -> void:
+	if event is InputEventMouse and table.margin!=Vector2.ZERO:
+		event=event.duplicate()
+		event.position-=table.margin
+	if event is InputEventKey:
+		if bind_key>=0:
+			if event.pressed and not event.echo:
+				if event.keycode==KEY_ESCAPE:
+					bind_key=-1
+				elif profile.remap(bind_key,event.keycode):
+					bind_key=-1
+					profile.warning=""
+				else:
+					profile.warning="请按一个非修饰键"
+				hud.queue_redraw()
+			return
+		if page!="contract" or overlay:
+			var input: InputEventKey=event.duplicate()
+			input.keycode=profile.logical(event.keycode)
+			event=input
+	if page=="field" and event is InputEventMouseButton and event.pressed:
+		table.reveal=0.0
 	if page=="drill":
 		super._input(event)
 		return
@@ -666,6 +853,14 @@ func _input(event: InputEvent) -> void:
 	cursor=event.position
 	refresh_hover()
 	if event is InputEventMouseButton and event.button_index==MOUSE_BUTTON_RIGHT and event.pressed:
+		if not overlay and not choosing and not preview and not drag_id and gear_idx<0 and page=="field":
+			if pinned_id or drawer:
+				pinned_id=0
+				drawer=""
+				details_open=false
+				return
+			open_panel("pause")
+			return
 		cancel()
 		preview=false
 		return
@@ -714,11 +909,15 @@ func _input(event: InputEvent) -> void:
 				if id:
 					command(link_mode,id)
 			elif id:
+				var drop: bool=prep and id==pinned_id and not drawer
 				_focus(id)
+				pinned_id=id if prep and not drop else 0
+				details_open=not drop
+				guide_step=1
 				if prep and run.find(id):
 					press_point=cursor
 					press_id=id
-			elif prep and hover_cell!=Grid.NONE and run.find(inspect_id):
+			elif prep and details_open and hover_cell!=Grid.NONE and run.find(inspect_id):
 				deploy(inspect_id,hover_cell)
 	elif dragging_time:
 		dragging_time=false
@@ -749,6 +948,26 @@ func _input(event: InputEvent) -> void:
 	hud.queue_redraw()
 
 func advance(delta: float) -> void:
+	_advance_scene(delta)
+	warning_active=false
+	if page=="field" and phase=="battle":
+		warning_active=sim.smash_due>0 or not sim.hazards.warnings(sim).is_empty()
+		if not warning_active:
+			for u in sim.units:
+				if u.hp>0 and u.act in ["leap","E05"]:
+					warning_active=true
+					break
+	if profile.prefs.slow and warning_active and clock.speed>1:
+		preferred_speed=clock.speed
+		slow_active=true
+		clock.speed=1.0
+	elif slow_active and (not profile.prefs.slow or not warning_active):
+		clock.speed=preferred_speed
+		slow_active=false
+	mixer.advance(self,delta)
+	hud.update_gallery(delta)
+
+func _advance_scene(delta: float) -> void:
 	if replay_only:
 		_review_step(delta)
 		return

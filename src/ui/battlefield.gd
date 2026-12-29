@@ -1,5 +1,10 @@
 extends "res://src/ui/ink.gd"
 
+var show_numbers:=true
+var coordinates:=false
+var low_flash:=false
+var overlay_hits: Array=[]
+var tag_count:=0
 var label_rects: Array[Rect2]=[]
 
 func tile(q: Vector2i, col: Color, edge: Color, thickness := 1.0, margin := 0.48) -> void:
@@ -44,13 +49,13 @@ func _cells() -> void:
 				edge=PAPER if legal else DANGER
 			if ready or show_reach or p==game.hover_cell:
 				tile(p,shade,edge,2.5 if p==game.hover_cell else 1.0,0.493)
-	if game.preview or game.show_all or game.drag_id or sim.drill:
+	if coordinates or game.preview or game.show_all or game.drag_id or sim.drill:
 		for x in 10:
 			var pos: Vector2=game.table.screen(Vector2i(x,0),Vector3(0,0,-0.66))
-			stroked(char(65+x),pos+Vector2(0,4),15,PAPER)
+			stroked(char(65+x),Vector2(pos.x,clampf(pos.y+4,98,631 if ready else 765)),15,PAPER)
 		for y in 8:
 			var pos: Vector2=game.table.screen(Vector2i(0,y),Vector3(-0.67,0,0))
-			stroked(str(y+1),pos+Vector2(0,4),15,PAPER)
+			stroked(str(y+1),Vector2(pos.x,clampf(pos.y+4,98,631 if ready else 765)),15,PAPER)
 	if u.hp>0:
 		var point := foot(u.id)
 		ring(point,42,Color("#142022bb"),6)
@@ -129,7 +134,7 @@ func _tags() -> void:
 		if u.hp<=0:
 			continue
 		var p: Vector2=game.table.project(game.table.pieces[u.id].position+Vector3.UP*(2.15 if u.code.begins_with("B") else 1.41))
-		var hp_color := DANGER if u.enemy else TEAL
+		var hp_color := (Color("#ffb548") if u.enemy else SKY) if accessible else DANGER if u.enemy else TEAL
 		var name_on: bool=ready or game.show_all or game.selected==u.id or game.clock.paused
 		var status := ""
 		if u.frost>b.tick:
@@ -154,14 +159,30 @@ func _tags() -> void:
 		var w:=maxf(64.0,label.length()*15+6) if name_on or status else 64.0
 		var h:=31.0 if name_on or status else 12.0
 		var r := Rect2(roundf(p.x-w/2),maxf(82,roundf(p.y-h+9)),w,h)
-		for other in label_rects:
-			if r.intersects(other):
-				r.position.y=other.position.y-h-2
+		var initial:=r.position
+		var floor_y:=636 if ready else 772 if game.table.reviewing else 810
+		for j in 42:
+			var row:=ceili((j%7)*0.5)*(-1 if j%2 else 1)
+			var col:=ceili(floori(j/7.0)*0.5)*(-1 if floori(j/7.0)%2 else 1)
+			r.position=initial+Vector2(col*(w+3),row*(h+2))
+			if r.position.y<82 or r.end.y>floor_y or r.position.x<6 or r.end.x>1220:continue
+			var taken:=false
+			for other in label_rects:
+				if r.intersects(other):
+					taken=true
+					break
+			if not taken:break
+		if r.position.distance_to(initial)>25:
+			draw_line(r.get_center(),p+Vector2(0,10),Color(hp_color,0.76),1.5)
 		label_rects.append(r)
 		var y:=r.end.y
 		draw_rect(r,Color("#09171bf0"))
 		if game.selected==u.id:
 			rim(r,GOLD,1.4)
+		if u.enemy:
+			diamond(r.position.x+1,y-6,5,hp_color)
+		elif accessible:
+			draw_circle(Vector2(r.position.x+1,y-6),4,hp_color)
 		if name_on or status:
 			tx(label,r.position.x,r.position.y+16,14,GOLD if status else PAPER,w,MID,1)
 		meter(r.position.x+2,y-10,w-4,7,float(u.hp)/u.max_hp,hp_color)
@@ -172,17 +193,21 @@ func _tags() -> void:
 		if u.cmd=="C05":
 			emblem(Vector2(r.position.x-7,r.position.y+6),8,TEAL)
 
-func _float_text(text: String, origin: Vector2, pt: int, c: Color) -> void:
+func _float_text(text: String,origin: Vector2,pt: int,c: Color) -> void:
+	overlay_hits.append([text,origin,pt,c])
+
+func _number(text: String, origin: Vector2, pt: int, c: Color) -> void:
+	if origin.y<110 or origin.y>770:return
 	# Find a clear lane alongside the target, including on a paused impact frame.
-	var w := strong.get_string_size(text,HORIZONTAL_ALIGNMENT_LEFT,-1,pt).x+8.0
+	var w := strong.get_string_size(text,HORIZONTAL_ALIGNMENT_LEFT,-1,_size_pt(pt)).x+8.0
 	var p := origin
 	for shift in [0, 58, -58, 110, -110, 168, -168]:
 		p.x=origin.x+shift
 		var bounds:=Rect2(p.x-w*0.5,p.y-pt,w,pt+5)
 		if bounds.end.x<1226 and bounds.position.x>0 and not label_rects.any(func(r): return r.intersects(bounds)):
 			label_rects.append(bounds)
-			break
-	stroked(text,p,pt,c)
+			stroked(text,p,pt,c)
+			return
 
 func _effects() -> void:
 	var b = game.sim
@@ -193,7 +218,7 @@ func _effects() -> void:
 		var age := t-float(e.tick)
 		if age>=15:
 			break
-		if e.key not in ["shield","guard","hit","land"] or e.src==0 and e.dst==0:
+		if e.key not in ["shield","guard","hit","land","heal"] or e.src==0 and e.dst==0:
 			continue
 		var p: Vector2=game.table.screen(e.cell if e.key=="land" else e.to)
 		if e.key=="land":
@@ -203,11 +228,24 @@ func _effects() -> void:
 			_float_text("护卫拦截",p-Vector2(0,113+age*2),22,TEAL)
 		elif e.key=="shield":
 			ring(p,33+age,Color(GOLD,1-age/15),3)
+		elif e.key=="heal":
+			var hue:=Color("#93ffd1",1-age/15.0)
+			ring(p,19+age,hue,2)
+			for j in 3:
+				var cross:=p+Vector2((j-1)*21,-19-j%2*17-age*3)
+				draw_line(cross-Vector2(0,6),cross+Vector2(0,6),hue,3)
+				draw_line(cross-Vector2(6,0),cross+Vector2(6,0),hue,3)
+			if show_numbers and "+" in e.msg:_float_text("+"+e.msg.get_slice("+",1),p-Vector2(0,83+age*2),17,hue)
 		elif e.key=="hit":
 			var offset: int=stacks.get(e.dst,0)
 			stacks[e.dst]=offset+1
 			var color := GOLD if e.absorbed else (PAPER if b.unit(e.dst).enemy else Color("#ffa875"))
-			if e.src and age<5:
+			if e.skill in ["U09","E09"]:
+				color=SKY
+				for j in 5:diamond(p.x+21*cos(TAU*j/5),p.y-6-2*age+sin(TAU*j/5)*16,7-age*.4,Color(SKY,1-age/15.0))
+			elif e.skill in ["U07","E05","breath","barrel"]:
+				color=Color("#ff8540")
+			if e.src and age<5 and not low_flash:
 				var f: Vector2=game.table.screen(e.from)-Vector2(0,45)
 				var q:=p-Vector2(0,42)
 				var fraction:=age/5.0
@@ -215,16 +253,18 @@ func _effects() -> void:
 					draw_line(f,q,Color(color,0.86-fraction*0.8),2.8,true)
 				else:
 					draw_arc(q,24+age*3,-1.4+fraction*2.4,0.58+fraction*2.4,12,Color(color,1-fraction),4,true)
-				for j in 6:
+				for j in (2 if game.clock.speed>1 else 6):
 					var dir:=Vector2.RIGHT.rotated(j*TAU/6.0+age*0.06)
 					draw_line(q+dir*age*4,q+dir*(age*4+10),Color(color,1-fraction),2.4,true)
-			if not game.checkpoint or e.skill=="stab":
+			if show_numbers and (not game.checkpoint or e.skill=="stab"):
 				var number := "−"+str(e.amount)
 				_float_text(number,p-Vector2(0,54+age*2.6+offset*22),19 if e.skill=="attack" else 22,Color(color,minf(1.0,(15-age)*0.28)))
 
 func draw_field() -> void:
+	overlay_hits.clear()
 	_cells()
+	if game.phase!="ready":_effects()
 	_alarms()
 	_tags()
-	if game.phase!="ready":
-		_effects()
+	tag_count=label_rects.size()
+	for hit in overlay_hits:_number(hit[0],hit[1],hit[2],hit[3])

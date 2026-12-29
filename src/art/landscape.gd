@@ -12,6 +12,11 @@ var forms := Forms.new()
 var glints: Node3D
 var mill: Node3D
 var sails: Node3D
+var walls: Dictionary={}
+var skyline: Array[Node3D]=[]
+var bellows: Array[Node3D]=[]
+var curtains: Array[Node3D]=[]
+var last_turn:=-1
 var barrels: Dictionary={}
 var lamps: Array[Node3D]=[]
 
@@ -67,7 +72,7 @@ func _bridge() -> void:
 			forms.box(Vector3(_r(-0.68,0.68),0.042,z+_r(-0.05,0.05)),Vector3(_r(0.08,0.40),0.003,0.008),Color("#72482f"))
 
 func _water() -> void:
-	forms.box(Vector3(0,-0.26,0),Vector3(32,0.34,2.02),Color("#175379"))
+	forms.box(Vector3(0,-0.26,0),Vector3(66,0.34,2.02),Color("#175379"))
 	var ripples := Forms.new()
 	for i in 450:
 		var p := Vector3(_r(-10,10),-0.077,_r(-0.98,0.98))
@@ -98,12 +103,23 @@ func _tile(cell: Vector2i, grid: Grid) -> void:
 	var c := _pick(EARTH) if path else _pick(SOD)
 	if grid.map_id=="M03":
 		c=_pick(["#668282","#748789","#667580"]) if not path else Color("#98a49c")
+	elif grid.map_id=="M04":
+		c=_pick(["#58525a","#6b5958","#50474c","#544f52"]) if not path else Color("#975742")
+		for corner in [-1,1]:
+			forms.post(p+Vector3(.39*corner,.009,.39),Vector3(.052,.02,.052),Color("#d89051"))
 	elif grid.map_id=="M05":
 		c=_pick(["#80645e","#836459","#79605b"]) if not path else Color("#9a7662")
 	if t=="wall":
+		var column:=Node3D.new()
+		add_child(column)
+		column.position=p
+		walls[cell]=column
+		var wall:=Forms.new()
 		for i in 4:
-			forms.box(p+Vector3.UP*(0.13+i*0.26),Vector3(0.91 if i%2==0 else 0.98,0.25,0.89),_pick(ROCK))
-		forms.box(p+Vector3.UP*1.09,Vector3(1.0,0.105,0.97),Color("#37393a"))
+			wall.box(Vector3.UP*(0.13+i*0.26),Vector3(0.91 if i%2==0 else 0.98,0.25,0.89),_pick(ROCK))
+		wall.box(Vector3.UP*1.09,Vector3(1.0,0.105,0.97),Color("#37393a"))
+		for side in [-1,1]:wall.box(Vector3(.29*side,1.15,0),Vector3(.09,.025,.71),Color("#917755"))
+		wall.bake(column)
 	elif t=="barrel":
 		var node:=Node3D.new()
 		node.position=p
@@ -115,6 +131,8 @@ func _tile(cell: Vector2i, grid: Grid) -> void:
 			drum.post(Vector3.UP*h,Vector3(0.65,0.067,0.65),Color("#28282b"))
 		drum.post(Vector3.UP*0.815,Vector3(0.54,0.035,0.54),Color("#472313"))
 		drum.box(Vector3(0,0.40,0.304),Vector3(0.22,0.22,0.025),Color("#ffe36b"),Vector3(0,0,45))
+		for d in [-1,1]:
+			drum.point(Vector3(d*.061,.856,-.05),Vector3(.122,.12,.28),Color("#ff8c21"),Vector3(86,15*d,0))
 		drum.point(Vector3(0.13,0.91,0),Vector3(0.13,0.31,0.16),Color("#ffb431"))
 		drum.bake(node)
 	if t=="hill":
@@ -155,17 +173,30 @@ func _tile(cell: Vector2i, grid: Grid) -> void:
 func build(grid: Grid) -> void:
 	rng.seed = 2605 if grid.map_id=="M02" else 1203
 	var river := grid.map_id=="M02"
-	var keep:=grid.map_id in ["M03","M05"]
-	var hot:=grid.map_id=="M05"
+	var keep:=grid.map_id in ["M03","M04","M05"]
+	var hot:=grid.map_id in ["M04","M05"]
+	var edges: Array=[]
+	for i in 4:
+		var band:=Node3D.new()
+		add_child(band)
+		skyline.append(band)
+		edges.append(Forms.new())
 	if river:
 		_water()
 		_waystation()
 	for side in [-1,1]:
-		forms.box(Vector3(0,-0.82,side*8.0),Vector3(36,1.25,14.01 if river else 16.01),Color("#4d2925") if hot else Color("#374653") if keep else Color("#526139"))
+		forms.box(Vector3(0,-0.82,side*15.0),Vector3(72,1.25,28.01 if river else 30.01),Color("#4d2925") if hot else Color("#374653") if keep else Color("#526139"))
 	for y in 8:
 		for x in 10:
 			_tile(Vector2i(x,y),grid)
 	# Uneven forest floor and a shallow scree margin. All dressing stays outside the 80 cells.
+	for i in 650:
+		var p:=Vector3(_r(12.0,24.0)*(-1 if i%2 else 1),-.18,_r(-14,14))
+		if river and absf(p.z)<1.1:continue
+		if keep:
+			forms.taper(p,Vector3(2.23,_r(.64,3.4),1.98),_pick(["#4d342d","#51312b","#3d2629"] if hot else ["#465665","#525f63","#516967"]))
+		else:
+			_pine(p,_r(1.8,4.6),i%9==0)
 	for i in 1350:
 		var p := Vector3(_r(-14,14),-0.18,_r(-11,11))
 		if (absf(p.x)<5.45 and absf(p.z)<4.40) or (river and absf(p.z)<1.0):
@@ -178,7 +209,12 @@ func build(grid: Grid) -> void:
 			continue
 		if keep and absf(p.x)<6.8 and p.z< -3.9:
 			continue
-		if keep and hot:
+		var plain:=forms
+		var side_idx: int=(1 if p.x>0 else 3) if absf(p.x)*.8>absf(p.z) else (0 if p.z>0 else 2)
+		if far:forms=edges[side_idx]
+		if keep and not hot:
+			forms.box(p,Vector3(.94,_r(.08,.48),.92),_pick(["#495e66","#3e5559","#4f696a"]),Vector3(0,_r(0,15),0))
+		elif keep and hot:
 			forms.taper(p,Vector3(1.32,_r(0.21,1.45) if far else 0.44,1.23),_pick(["#5c3c35","#4a3431","#382731","#69392c"]),Vector3(0,_r(0,48),0))
 		elif dressing<0.33 and (absf(p.x)>1.25 or absf(p.z)>8):
 			_pine(p,_r(1.55,3.8) if far else _r(0.38,1.14),rng.randf()<0.18)
@@ -186,6 +222,7 @@ func build(grid: Grid) -> void:
 			_stone(p,_r(0.42,1.55) if far else _r(0.18,0.62))
 		else:
 			forms.taper(p,Vector3(1.22,0.25,1.24),_pick(["#68753e","#485e3d","#445937","#374e39"]),Vector3(0,_r(0,40),0))
+		forms=plain
 	for d in [-1,1]:
 		for i in 45:
 			var z := _r(-4.0,4.0)
@@ -198,11 +235,87 @@ func build(grid: Grid) -> void:
 				_tuft(Vector3(x,-0.16,_r(4.08,4.5)*d),_r(0.15,0.39))
 		for i in 8:
 			forms.box(Vector3(0,-0.16,(4.28+i*0.54)*d),Vector3(_r(1.74,2.24),0.09,0.53),_pick(EARTH))
-		_flag(Vector3(-5.43,-0.12,d*2.6),d<0)
-		_flag(Vector3(5.43,-0.12,d*2.6),d<0)
-	if keep:
-		_backdrop(hot)
+		var plain:=forms
+		for sign_x in [-1,1]:
+			forms=edges[3 if sign_x<0 else 1]
+			_flag(Vector3(sign_x*5.6,-0.12,d*2.6),d<0)
+		forms=plain
 	forms.bake(self)
+	if keep:
+		forms=edges[2]
+		if grid.map_id!="M04":_backdrop(hot)
+		if hot:_foundry(grid.map_id=="M04")
+		else:_mist()
+	for i in 4:edges[i].bake(skyline[i])
+
+func expose_units(turn: int,sim,dt: float) -> void:
+	if walls.is_empty():return
+	var back: Vector2i=[Vector2i.UP,Vector2i.LEFT,Vector2i.DOWN,Vector2i.RIGHT][turn]
+	for tile in walls:
+		var height:=1.0
+		for u in sim.units:
+			if u.hp and (u.pos==tile+back or u.act=="walk" and u.dest==tile+back):
+				height=.31
+				break
+		var column: Node3D=walls[tile]
+		column.scale.y=move_toward(column.scale.y,height,dt*9 if dt>0 else 1.0)
+
+func orient(turn: int) -> void:
+	if last_turn==turn:return
+	last_turn=turn
+	for i in skyline.size():
+		skyline[i].visible=i!=turn
+
+func _foundry(refinery: bool) -> void:
+	var metal:=Color("#3d3036")
+	var brass:=Color("#c47334")
+	for side in [-1,1]:
+		var hub:=Vector3(6.21*side,0,-1.21)
+		var stand:=skyline[1 if side>0 else 3]
+		var mount:=Forms.new()
+		for i in 5:
+			var p:=hub+Vector3(0,0,1.3*i-1.9)
+			mount.box(p,Vector3(1.51,.31,1.29),metal)
+			for k in 4:
+				mount.box(p+Vector3(0,.18,.28*k-.41),Vector3(1.21,.07,.135),Color("#e35719"))
+		mount.bake(stand)
+		var pump:=Node3D.new()
+		pump.position=hub+Vector3.UP*.24
+		stand.add_child(pump)
+		bellows.append(pump)
+		for i in 6:
+			mount.post(Vector3.UP*(.11+i*.16),Vector3(1.33-i*.06,.18,1.33-i*.06),metal if i%2 else brass)
+		mount.box(Vector3.UP,Vector3(1.25,.16,1.19),brass)
+		mount.bake(pump)
+		if refinery:
+			for i in 3:
+				var base:=Vector3((2.2+i*1.57)*side,0,-5.66)
+				forms.post(base+Vector3.UP*.82,Vector3(1.44,1.96,1.44),Color("#83371d"))
+				for j in 3:forms.post(base+Vector3.UP*(.13+j*.81),Vector3(1.53,.13,1.53),metal)
+				forms.post(base+Vector3.UP*2,Vector3(.67,1+i*.49,.67),metal)
+				forms.post(base+Vector3.UP*(2.5+i*.245),Vector3(.71,.11,.71),brass)
+
+func _mist() -> void:
+	for side in [-1,1]:
+		var bank:=Node3D.new()
+		bank.position=Vector3(6.7*side,.16,0)
+		add_child(bank)
+		curtains.append(bank)
+		for i in 12:
+			var fog:=MeshInstance3D.new()
+			var blob:=SphereMesh.new()
+			blob.radial_segments=12
+			blob.rings=5
+			var haze:=StandardMaterial3D.new()
+			haze.albedo_color=Color("#ccebf212")
+			haze.transparency=BaseMaterial3D.TRANSPARENCY_ALPHA
+			haze.shading_mode=BaseMaterial3D.SHADING_MODE_UNSHADED
+			blob.material=haze
+			fog.mesh=blob
+			fog.position=Vector3(_r(-.8,.8),.02,_r(-6,6))
+			fog.scale=Vector3(2.3,.20,2.6)
+			fog.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			bank.add_child(fog)
 
 func _backdrop(hot: bool) -> void:
 	var stone:=Color("#4b3738") if hot else Color("#657384")
@@ -215,7 +328,7 @@ func _backdrop(hot: bool) -> void:
 		if hot:
 			forms.box(base+Vector3(0,0.37,0.361),Vector3(0.85,0.08,0.03),glow)
 	for side in [-1,1]:
-		var p:=Vector3(side*3.9,-0.14,-5.2)
+		var p:=Vector3(side*3.9,-0.14,-5.2 if hot else -5.52-side*.51)
 		forms.taper(p+Vector3.UP*0.62,Vector3(1.61,1.25,1.61),stone)
 		forms.box(p+Vector3.UP*1.26,Vector3(1.53,0.19,1.5),trim)
 		if hot:
@@ -234,6 +347,8 @@ func _backdrop(hot: bool) -> void:
 			forms.point(brazier+Vector3.UP*0.71,Vector3(0.32,0.67,0.32),glow)
 
 func animate(t: float) -> void:
+	for i in bellows.size():bellows[i].scale.y=.8+.24*sin(t*2.24+i*PI)
+	for i in curtains.size():curtains[i].position.z=.85*sin(t*.42+i*PI)
 	if sails:
 		sails.rotation.z=t*0.52
 	if glints:

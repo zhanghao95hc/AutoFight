@@ -301,8 +301,5 @@ func run() -> void:
 	if not failed:
 		await transactions()
 	verify(not g.last_error,"no save error")
-	for path in [g.archive.path,g.archive.path+".bak",g.archive.path+".records",g.archive.path+".records.bak"]:
-		if FileAccess.file_exists(path):
-			DirAccess.remove_absolute(path)
 	print("FULL UI ",checks," checks, ",failed," failures")
-	quit(1 if failed else 0)
+	await finish_checks()

@@ -6,6 +6,8 @@ const DIRS := [Vector2i(-1,-1), Vector2i(0,-1), Vector2i(1,-1),
 const NAMES := {"ground":"平地","meadow":"草丛","hill":"高地","river":"河流","bridge":"桥面","wall":"石墙","barrel":"油桶","rune":"法阵"}
 var tiles := {}
 var map_id: String
+var _edges: Dictionary={}
+var _terrain: Dictionary={}
 
 func _init(id := "M02",mirror:=false) -> void:
 	map_id = id
@@ -101,10 +103,31 @@ func sight(a: Vector2i, b: Vector2i) -> bool:
 func in_range(a: Vector2i, b: Vector2i, r: int) -> bool:
 	return dist(a,b) <= r and sight(a,b)
 
+func _neighbors(p: Vector2i) -> Array:
+	if not _edges.has(p):
+		var adj: Array=[]
+		for dir in DIRS:
+			var q: Vector2i=p+dir
+			if can_step(p,q):adj.append(q)
+		_edges[p]=adj
+	return _edges[p]
+
 # Search a set of legal attack squares. Keep equal-cost solutions until the
 # destination and the lexicographically earliest full route have been decided.
 func route(start: Vector2i, goal: Vector2i, reach: int, occupied: Dictionary,
 		leash := NONE, bonus := true, rules: Dictionary={}) -> Dictionary:
+	if tiles!=_terrain:
+		_terrain=tiles.duplicate()
+		_edges.clear()
+	var avoided: Array=rules.get("avoid_rows",[])
+	if reach==1 and dist(start,goal)>1:
+		var available:=false
+		for dir in DIRS:
+			var q: Vector2i=goal+dir
+			if valid(q) and not occupied.has(q) and q.y not in avoided and (leash==NONE or dist(leash,q)<=1):
+				available=true
+				break
+		if not available:return {}
 	var max_r := reach + (1 if bonus and reach >= 3 else 0)
 	var stride: int=rules.get("stride",8)
 	var water: int=rules.get("water",16)
@@ -129,9 +152,8 @@ func route(start: Vector2i, goal: Vector2i, reach: int, occupied: Dictionary,
 				result = node
 				limit = node.g
 			continue
-		for dir in DIRS:
-			var q: Vector2i = p + dir
-			if q.y in rules.get("avoid_rows",[]) or occupied.has(q) or (leash!=NONE and dist(leash,q)>1) or not can_step(p,q):
+		for q: Vector2i in _neighbors(p):
+			if occupied.has(q) or q.y in avoided or (leash!=NONE and dist(leash,q)>1):
 				continue
 			var g: int = node.g + (water if at(q)=="river" else stride)+int(danger.get(q,0))
 			var f := g + maxi(0,dist(q,goal)-max_r)*stride

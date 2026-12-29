@@ -12,6 +12,8 @@ var legs := []
 var crest := Node3D.new()
 var ranged := false
 var winged := false
+var victorious:=false
+var orbital:=false
 var last_hit := -100
 var last_guard := -100
 var last_swing := -100
@@ -97,6 +99,10 @@ func build(u) -> void:
 	f.post(Vector3.UP*0.044,Vector3(0.775,0.084,0.775),INK)
 	f.post(Vector3.UP*0.083,Vector3(0.769,0.036,0.769),trim)
 	f.post(Vector3.UP*0.104,Vector3(0.7,0.037,0.7),plate.darkened(0.4))
+	if u.star==3:
+		for i in 12:
+			var tip:=Vector3.RIGHT.rotated(Vector3.UP,TAU*i/12)
+			f.box(tip*.39+Vector3.UP*.105,Vector3(.114,.056,.059 if i%2 else .102),GOLD,Vector3(0,i*30,0))
 	if u.enemy:
 		for i in 6:
 			var d := Vector3.RIGHT.rotated(Vector3.UP,TAU*i/6.0)
@@ -166,7 +172,14 @@ func build(u) -> void:
 				f.point(Vector3(0.239*d,1.155,0),Vector3(0.118,0.286,0.128),GOLD,Vector3(0,0,-26*d))
 	for d in [-1,1]:
 		f.box(Vector3(0.085*d,0.951,0.282 if not hood else 0.218),Vector3(0.077,0.032,0.035),trim,Vector3(0,0,10*d))
+	_regalia(f,u,trim)
 	f.bake(torso)
+	orbital=u.code in ["U07","U09","U11","E05","E08","E14"]
+	if orbital:
+		var rune:=Color("#a0f5ff") if u.code=="U09" else Color("#b887fc") if u.code in ["U11","E08"] else Color("#ffc151")
+		for j in (3 if u.branch=="A" else 2 if u.branch=="B" else 1):
+			f.box(Vector3(-.41,.91+j*.15,-.025),Vector3(.13,.13,.13),rune,Vector3(0,45,45))
+		f.bake(crest)
 	if winged:
 		for d in [-1,1]:
 			for i in 4:
@@ -202,6 +215,15 @@ func build(u) -> void:
 		_bow(f,u.code=="U04")
 	else:
 		_sword(f,u.code=="U02" and u.branch!="B",u.enemy)
+	if u.branch and u.code in ["U09","U11","U12"]:
+		var accent:=Color("#a7f8ff") if u.code=="U09" else Color("#ffc775") if u.branch=="A" else Color("#ec74e0")
+		if u.branch=="A":
+			for i in 3:
+				f.point(Vector3((i-1)*.17,.97-.10*abs(i-1),.24),Vector3(.13,.5,.15),accent,Vector3(0,0,26-26*i))
+		else:
+			for i in 8:
+				var a:=PI*i/4
+				f.box(Vector3(.31*cos(a),.8+.31*sin(a),.24),Vector3(.088,.26,.085),accent,Vector3(0,0,45*i))
 	if u.branch=="A" and u.code in ["U02","U05"]:
 		arm.scale=Vector3(1.65,1.18,1)
 	elif u.branch and u.code in ["U03","U04"]:
@@ -211,7 +233,11 @@ func build(u) -> void:
 	elif u.branch and u.code in ["U06","U10","U07"]:
 		f.post(Vector3(0,0.83,0.24),Vector3(0.41,0.045,0.41),GOLD,Vector3(32 if u.branch=="A" else -32,0,0))
 	elif u.branch and u.code=="U08":
-		f.post(Vector3(0.04,0.13,0.41),Vector3(0.18,0.54,0.18),GOLD,Vector3(62,0,0))
+		if u.branch=="A":
+			f.post(Vector3(-.15,.08,.75),Vector3(.47,.15,.47),GOLD,Vector3(80,0,0))
+		else:
+			for d in [-1,1]:
+				f.post(Vector3(-.15+d*.23,.13,.41),Vector3(.18,.54,.18),GOLD,Vector3(72,0,0))
 	f.bake(arm)
 	facing = 0.0 if u.enemy else PI
 	rig.rotation.y=facing
@@ -227,6 +253,10 @@ func pose(u, time: float, face: Vector3, t: float, delta: float, active: bool, s
 			rotation.y=lerp_angle(rotation.y,atan2(face.x,face.z),minf(1.0,delta*20))
 		var impulse:=sin(PI*clampf((time-last_swing)/10.0,0,1))
 		torso.rotation.x=impulse*0.33-0.05*sin(t*3.0)
+		if u.code in ["S01","E10"]:
+			var stride:=sin(2*PI*(time-u.start)/maxf(1,u.due-u.start)) if active and u.act=="walk" else 0.0
+			torso.rotation.x+=.17*stride
+			torso.position.y=absf(stride)*.057
 		if u.code=="B03":
 			for i in 2:
 				legs[i].rotation.z=(0.16+0.22*sin(t*3.5)+0.27*impulse)*(2*i-1)
@@ -254,10 +284,63 @@ func pose(u, time: float, face: Vector3, t: float, delta: float, active: bool, s
 	legs[0].rotation.x=0.47*gait
 	legs[1].rotation.x=-0.47*gait
 	arm.rotation=Vector3(-0.13-wind*0.16,0,0) if ranged else Vector3(0.33-wind*1.12+slash*1.22,0.32,-0.28-wind*0.3)
+	var flourish:=sin(PI*clampf(time/17.0,0,1)) if active and u.star==3 else 0.0
+	if ranged:
+		arm.position.z=.12*wind-.10*slash
+		arm.rotation.x+=.44*slash-.19*wind
+		torso.rotation.y-=wind*.44
+	if u.code in ["U05","E04","E13"]:
+		torso.position.y-=.075
+		torso.rotation.x+=.19
+	if u.act.begins_with("U") or u.act.begins_with("E"):
+		arm.rotation.z-=.75*wind
+	if victorious:
+		arm.rotation.z=-1.15-.16*bob
+		torso.rotation.x=-.08
+	else:
+		arm.rotation.z-=flourish
+	crest.position.y=.059*sin(t*3+u.id) if orbital else 0.0
 	crest.rotation.x = -0.3*wind+0.08*bob
+	crest.rotation.y=.62*sin(t*1.6) if orbital else 0.0
 	rig.rotation.z = 0.26*sin(time*1.8) if u.stun>time else 0.0
 	rotation.x=-dying*1.32
 	scale = Vector3.ONE*(1.0-dying*0.88)*(1.055 if selected else 1.0)
+
+func _regalia(f,u,trim: Color) -> void:
+	var bone:=Color("#f2e1bd")
+	match u.code:
+		"U09":
+			for i in 5:
+				f.point(Vector3((i-2)*.1,1.27-.051*abs(i-2),0),Vector3(.14,.40,.124),Color("#acfbff"),Vector3(0,0,46-i*23))
+		"U11","E09","S02","S04":
+			var z:=.286
+			f.oval(Vector3(0,1.02,z-.072),Vector3(.46,.35,.26),bone)
+			f.box(Vector3(0,.884,z),Vector3(.29,.15,.085),bone)
+			for d in [-1,1]:
+				f.oval(Vector3(d*.095,1.02,z+.055),Vector3(.12,.112,.047),INK)
+				f.box(Vector3(.046*d,.86,z+.045),Vector3(.021,.09,.012),INK)
+				if not u.derived:f.point(Vector3(.23*d,1.2,0),Vector3(.12,.46,.16),bone,Vector3(0,0,-36*d))
+		"U12":
+			f.point(Vector3(0,1.28,-.084),Vector3(.48,.54,.41),Color("#572483"),Vector3(-32,0,0))
+		"E02":
+			f.box(Vector3(0,1.14,0),Vector3(.59,.08,.56),LEATHER)
+		"E06":
+			for h in [.89,1.13]:
+				f.post(Vector3.UP*h,Vector3(.574,.083,.57),bone)
+		"E07":
+			for axis in [0,90]:f.box(Vector3(0,1.146,.217),Vector3(.21,.05,.06),bone,Vector3(0,0,axis))
+			f.point(Vector3(0,.91,.33),Vector3(.14,.39,.14),GOLD,Vector3(99,0,0))
+		"E08":
+			f.taper(Vector3.UP*1.26,Vector3(.58,.36,.58),GOLD)
+			f.oval(Vector3.UP*1.48,Vector3.ONE*.16,trim)
+		"E11","E15":
+			for d in [-1,1]:
+				f.box(Vector3(.32*d,.81,0),Vector3(.32,.33,.5),INK,Vector3(0,0,-14*d))
+				for i in 3:
+					f.point(Vector3(.37*d,1.06,(i-1)*.14),Vector3(.15,.37,.15),trim,Vector3(0,0,-27*d))
+		"E13","E14","E05":
+			for d in [-1,1]:
+				f.point(Vector3(.20*d,1.28,-.13),Vector3(.2,.51,.16),GOLD if u.code=="E05" else trim,Vector3(-21,0,-27*d))
 
 func _special(u) -> void:
 	var f:=Forms.new()
@@ -269,6 +352,9 @@ func _special(u) -> void:
 	torso.add_child(arm)
 	f.post(Vector3.UP*0.053,Vector3(0.94,0.106,0.94),Color("#ce5227") if u.enemy else Color("#7ef5df"))
 	f.post(Vector3.UP*0.10,Vector3(0.84,0.07,0.84),base)
+	if u.enemy:
+		for i in 8:
+			f.box(Vector3.RIGHT.rotated(Vector3.UP,TAU*i/8)*.47+Vector3.UP*.072,Vector3(.128,.09,.096),INK,Vector3(0,i*45,0))
 	f.bake(rig)
 	if u.code=="B03":
 		_dragon(f)
@@ -299,12 +385,29 @@ func _special(u) -> void:
 		var fur:=Color("#ffeeaa") if u.code=="S01" else Color("#753031")
 		f.oval(Vector3.UP*0.48,Vector3(0.35,0.37,0.69),fur)
 		f.oval(Vector3(0,0.75,0.22),Vector3(0.26,0.35,0.33),fur)
+		f.oval(Vector3(0,.68,.38),Vector3(.205,.16,.245),fur)
+		f.oval(Vector3(0,.71,.48),Vector3(.10,.075,.09),INK)
+		if u.code=="E10":
+			f.post(Vector3(0,.58,.19),Vector3(.415,.115,.349),GOLD,Vector3(17,0,0))
+			f.rod(Vector3(0,.51,-.17),Vector3(0,.70,-.45),.102,fur)
 		for d in [-1,1]:
-			f.rod(Vector3(0,0.8,0.22),Vector3(0.32*d,1.16,0.21),0.053,GOLD)
-			f.rod(Vector3(0.16*d,0.96,0.22),Vector3(0.10*d,1.17,0.17),0.04,GOLD)
+			f.oval(Vector3(.098*d,.79,.33),Vector3(.062,.043,.055),GOLD if u.enemy else INK)
+			if u.code=="S01":
+				f.rod(Vector3(0,0.8,0.22),Vector3(0.32*d,1.16,0.21),0.053,GOLD)
+				f.rod(Vector3(0.16*d,0.96,0.22),Vector3(0.10*d,1.17,0.17),0.04,GOLD)
+			else:
+				f.point(Vector3(.108*d,.926,.18),Vector3(.15,.29,.18),fur,Vector3(-14,0,-21*d))
+				f.point(Vector3(.078*d,.632,.446),Vector3(.052,.14,.05),STEEL,Vector3(174,0,0))
+				f.point(Vector3(.153*d,.568,0),Vector3(.17,.4,.20),INK,Vector3(-44,0,-31*d))
 			for z in [-0.2,0.2]:
 				f.post(Vector3(0.11*d,0.26,z),Vector3(0.08,0.39,0.08),LEATHER)
 	else:
+		if u.code=="E12":
+			for d in [-1,1]:
+				f.post(Vector3(.34*d,.344,0),Vector3(.5,.102,.5),INK,Vector3(0,0,90))
+				f.post(Vector3(.40*d,.344,0),Vector3(.27,.124,.27),GOLD,Vector3(0,0,90))
+				f.rod(Vector3(0,.75,.3),Vector3(.62*d,.77,.11),.085,GOLD)
+				f.rod(Vector3(.62*d,.77,.11),Vector3(0,.81,-.285),.023,STEEL)
 		f.taper(Vector3.UP*0.34,Vector3(0.68,0.45,0.68),LEATHER)
 		f.post(Vector3(0,0.62,0.10),Vector3(0.43,0.82,0.43),INK,Vector3(66,0,0))
 		f.post(Vector3(0,0.75,0.42),Vector3(0.46,0.10,0.46),GOLD,Vector3(66,0,0))

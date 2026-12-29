@@ -531,6 +531,9 @@ func step() -> void:
 	if outcome!="":
 		return
 	tick += 1
+	for member in units:
+		if member.hp>0 and maxi(member.stun,maxi(member.root_until,member.silenced))>=tick:
+			member.controlled_ticks+=1
 	_refresh()
 	_arrivals()
 	_reveal()

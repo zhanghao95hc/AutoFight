@@ -23,6 +23,18 @@ var buttons := {}
 var max_scroll := 0
 var hovered := ""
 
+var ui_percent:=100
+var font_percent:=100
+var accessible:=false
+var vignette: ColorRect
+var sheet_scale:=1.0
+var sheet_origin:=Vector2.ZERO
+
+func resize_sheet(amount: float) -> void:
+	sheet_scale=amount
+	sheet_origin=Vector2(800,450)*(1.0-amount)
+	draw_set_transform(sheet_origin,0,Vector2.ONE*sheet_scale)
+
 func _ready() -> void:
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	mouse_filter=MOUSE_FILTER_IGNORE
@@ -31,7 +43,8 @@ func _ready() -> void:
 	strong.font_weight=700
 	serif.font_names=PackedStringArray(["Noto Serif SC","Source Han Serif SC","SimSun","Microsoft YaHei UI"])
 	serif.font_weight=750
-	var shade := ColorRect.new()
+	vignette=ColorRect.new()
+	var shade := vignette
 	add_child(shade)
 	shade.show_behind_parent=true
 	shade.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -50,13 +63,26 @@ func _ready() -> void:
 
 func tx(s: String,x: float,y: float,pt := 18,c := PAPER,w := -1.0,align := HORIZONTAL_ALIGNMENT_LEFT,style := 0) -> void:
 	var font: Font = [regular,strong,serif][style]
-	draw_string(font,Vector2(x,y),s,align,w,pt,c)
+	var size_pt:=_size_pt(pt)
+	if size_pt>pt and w>0:
+		var width:=font.get_string_size(s,HORIZONTAL_ALIGNMENT_LEFT,-1,size_pt).x
+		if width>w:
+			size_pt=maxi(12,floori(size_pt*w/width))
+	if accessible:
+		if c==DANGER:c=Color("#ffb548")
+		elif c==TEAL:c=Color("#73dcff")
+	draw_string(font,Vector2(x,y),s,align,w,size_pt,c)
+
+func _size_pt(pt: int) -> int:
+	if pt>34:return pt
+	return roundi(pt*clampf((font_percent+0.32*(ui_percent-100))/100.0,0.9,1.3))
 
 func wrap_text(s: String,x: float,y: float,w: float,pt := 16,c := DIM,h := 25) -> void:
 	var part := ""
+	h=maxi(h,_size_pt(pt)+3)
 	for i in s.length():
 		var ch:=s[i]
-		if ch=="\n" or regular.get_string_size(part+ch,HORIZONTAL_ALIGNMENT_LEFT,-1,pt).x>w:
+		if ch=="\n" or regular.get_string_size(part+ch,HORIZONTAL_ALIGNMENT_LEFT,-1,_size_pt(pt)).x>w:
 			tx(part,x,y,pt,c)
 			part=""
 			y+=h
@@ -66,7 +92,7 @@ func wrap_text(s: String,x: float,y: float,w: float,pt := 16,c := DIM,h := 25) -
 	tx(part,x,y,pt,c)
 
 func stroked(s: String,p: Vector2,pt: int,c: Color) -> void:
-	draw_string_outline(strong,p-Vector2(85,0),s,MID,170,pt,5,Color(Color("#07141b"),c.a*0.8))
+	draw_string_outline(strong,p-Vector2(85,0),s,MID,170,_size_pt(pt),5,Color(Color("#07141b"),c.a*0.8))
 	tx(s,p.x-85,p.y,pt,c,170,MID,1)
 
 func rect(x: float,y: float,w: float,h: float,c: Color) -> void:
@@ -83,10 +109,14 @@ func diamond(x: float,y: float,size: float,c: Color) -> void:
 	draw_colored_polygon(PackedVector2Array([p+Vector2.UP*size,p+Vector2.RIGHT*size,p+Vector2.DOWN*size,p+Vector2.LEFT*size]),c)
 
 func button(id: String,x: float,y: float,w: float,h: float,s: String,kind := 0,pt := 17,enabled := true) -> void:
+	var h1:=minf(h+(3 if h<36 else 6),h*ui_percent/100.0) if sheet_scale==1 else h
+	y+=(h-h1)/2
+	h=h1
 	var r := Rect2(x,y,w,h)
+	var hit:=Rect2(sheet_origin+r.position*sheet_scale,r.size*sheet_scale)
 	if enabled:
-		buttons[id]=r
-	var hot: bool=enabled and r.has_point(game.cursor)
+		buttons[id]=hit
+	var hot: bool=enabled and hit.has_point(game.cursor)
 	var bg: Color=[STORM,Color("#244a4e"),GOLD,Color("#192b31")][kind]
 	var edge: Color=[Color("#405860"),TEAL,Color("#ffda98"),RULE][kind]
 	var fg: Color=[PAPER,TEAL,DEEP,DIM][kind]
@@ -105,7 +135,7 @@ func button(id: String,x: float,y: float,w: float,h: float,s: String,kind := 0,p
 		diamond(x+w-18,y+h/2,4,Color("#775327"))
 	if kind==1:
 		rect(x+1,y+h-3,w-2,2,TEAL)
-	tx(s,x,y+h/2+pt*0.365,pt,fg,w,MID,1 if kind in [1,2] else 0)
+	tx(s,x,y+h/2+_size_pt(pt)*0.365,pt,fg,w,MID,1 if kind in [1,2] else 0)
 
 func action_at(p: Vector2) -> String:
 	for id in buttons:

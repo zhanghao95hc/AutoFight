@@ -259,11 +259,20 @@ func plan(u: Unit,taken: Dictionary) -> Dictionary:
 				leash=Grid.NONE
 	var best: Dictionary={}
 	var score: Array=[]
+	# A high tile is the largest possible range bonus. Even a perfectly clear
+	# path takes this many ticks. Stop when no remaining target can win the
+	# full ranking (including HP, distance and id).
+	var max_reach:=u.reach+int(u.reach>=3)
+	var bounds: Array=[]
 	for t in enemies:
+		var steps:=maxi(0,Grid.dist(u.pos,t.pos)-max_reach)
+		bounds.append(_rank(u,t,{"g":steps*rules.stride},rush))
+	bounds.sort()
+	for lower in bounds:
+		if score and lower>=score:break
+		var t:=unit(lower[4])
 		rules.flank=rush and t.code=="B01"
 		var loc: Dictionary={}
-		if score and _rank(u,t,{"g":0},rush)>=score:
-			continue
 		if u.code.begins_with("B") or u.code=="S03":
 			if Grid.dist(u.pos,t.pos)>u.reach or (u.code.begins_with("B") and not grid.sight(u.pos,t.pos)):
 				continue

@@ -402,7 +402,16 @@ func run() -> void:
 		await alternate_choices()
 	verify(not g.last_error,"save")
 	print("ACT UI ",checks," checks, ",failed," failures")
-	for path in [g.archive.path,g.archive.path+".bak",g.archive.path+".records",g.archive.path+".records.bak"]:
-		if FileAccess.file_exists(path):
-			DirAccess.remove_absolute(path)
+	await finish_checks()
+
+func finish_checks() -> void:
+	var stem:=g.archive.path
+	if stem.begins_with("user://tests/"):
+		for suffix in ["",".records",".atlas",".options"]:
+			for extra in ["",".bak"]:
+				var path: String=stem+suffix+extra
+				if FileAccess.file_exists(path):DirAccess.remove_absolute(path)
+	g.queue_free()
+	# Let the WASAPI mixer retire its queued Ogg playbacks before the tree exits.
+	await create_timer(.18).timeout
 	quit(1 if failed else 0)

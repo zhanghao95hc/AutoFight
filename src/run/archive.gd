@@ -208,7 +208,9 @@ func remember(d: Dictionary) -> bool:
 	for k in counts:
 		sources.append("%s %d"%[k,counts[k]])
 	var title: String=DB.CONTRACTS[d.contract]+"   "+("通关" if d.phase=="won" else "失利")+"   "+str(highest)+" 星   #"+str(d.seed)
-	data.rows.push_front({"id":d.run_id,"title":title,"time":ticks,"route":"  ".join(route),"party":"  ".join(line),"damage":"   ".join(sources)})
+	var won: int=d.history.filter(func(e):return e.win).size()
+	var summary:="胜 %d   败 %d     火种 %d     金币 %d     遗物 %d 件"%[won,d.history.size()-won,d.fire,d.gold,d.relics.size()]
+	data.rows.push_front({"id":d.run_id,"summary":summary,"title":title,"time":ticks,"route":"  ".join(route),"party":"  ".join(line),"damage":"   ".join(sources)})
 	if data.rows.size()>20:
 		data.rows.resize(20)
 	data.latest=d

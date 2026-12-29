@@ -64,6 +64,7 @@ var burns := {}
 var mark := Vector2i(-1,-1)
 var old_pos := Vector2i(-1,-1)
 var healed := 0
+var controlled_ticks := 0
 var saved := false
 var star:=1
 var root_until:=0

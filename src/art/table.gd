@@ -11,6 +11,12 @@ var pieces := {}
 var grid: Grid
 var rotation_index := 0
 var zoom := 1.0
+var shake:=Vector2.ZERO
+var shaken:=false
+var in_campaign:=false
+var reviewing:=false
+var margin:=Vector2.ZERO
+var reveal:=0.0
 var pan := Vector2.ZERO
 var ambient := 0.0
 var last_event := 0
@@ -89,7 +95,22 @@ func align_camera() -> void:
 		yaw=deg_to_rad(-24+sin(ambient*0.13)*4)
 		pitch=deg_to_rad(32)
 		scale_px=143.0
-	camera.size=900.0/scale_px
+	if in_campaign and framing in ["prep","battle"]:
+		var prep:=framing=="prep"
+		var bottom:=637 if prep else 766 if reviewing else 809
+		var lateral:=absf(cos(yaw))*5+absf(sin(yaw))*4
+		var depth:=(absf(sin(yaw))*5+absf(cos(yaw))*4)*sin(pitch)
+		var room:=(bottom-82.0)*0.5
+		var max_px:=minf((room-29)/(depth+0.1),(367.0 if prep else 530.0)/lateral)
+		scale_px=max_px*minf(.92*zoom,1.0)*(1-.075*smoothstep(0,1,reveal))
+		center.y=82+room+22
+		var dx:=maxf(0,(375 if prep else 534)-lateral*scale_px)
+		var dy:=maxf(0,room-28-depth*scale_px)
+		pan.x=clampf(pan.x,-dx,dx)
+		pan.y=clampf(pan.y,-dy,dy)
+	shaken=shake!=Vector2.ZERO
+	center+=shake
+	camera.size=(900.0+2.0*margin.y)/scale_px
 	var view := Vector3(sin(yaw)*cos(pitch),sin(pitch),cos(yaw)*cos(pitch))
 	camera.position=view*26
 	camera.look_at(Vector3.ZERO, Vector3.UP)
@@ -144,12 +165,13 @@ func pos(p: Vector2i) -> Vector3:
 	return Landscape.world(p,grid)
 
 func screen(p: Vector2i, offset := Vector3.ZERO) -> Vector2:
-	return camera.unproject_position(pos(p)+offset)
+	return project(pos(p)+offset)
 
 func project(p: Vector3) -> Vector2:
-	return camera.unproject_position(p)
+	return camera.unproject_position(p)-margin
 
 func cell_at(xy: Vector2) -> Vector2i:
+	xy+=margin
 	var ray := camera.project_ray_origin(xy)
 	var dir := camera.project_ray_normal(xy)
 	# Resolve raised surfaces before the base plane.
@@ -187,9 +209,14 @@ func pick(xy: Vector2, allies_only := false) -> int:
 func update_pose(dt: float, time: float, active: bool, selected: int,
 		drag_id: int, hovered: Vector2i, preflight := -1.0) -> void:
 	ambient += dt
-	if framing=="title":
+	if reveal>0:
+		reveal=maxf(0,reveal-dt*1.3) if framing=="prep" and not drag_id else 0.0
+		align_camera()
+	elif framing=="title":
 		align_camera()
 	land.animate(ambient)
+	land.orient(rotation_index)
+	land.expose_units(rotation_index,battle,dt)
 	if land.mill:
 		land.mill.visible=rotation_index!=1
 	land.sync_tiles(battle.grid)
@@ -247,4 +274,5 @@ func update_pose(dt: float, time: float, active: bool, selected: int,
 				actor.last_swing=battle.smash_due
 		actor.position=base
 		face.y=0
+		actor.victorious=active and u.hp>0 and battle.outcome==("loss" if u.enemy else "win")
 		actor.pose(u,time,face,ambient,dt,active,selected==u.id)

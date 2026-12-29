@@ -24,9 +24,9 @@ func _banner(subtitle: String, in_field:=false) -> void:
 	rect(0,0,1600,74,DEEP)
 	rule(0,73,1600,GILT)
 	flame(43,37)
-	tx("余烬远征",78,48,30,PAPER,-1,HORIZONTAL_ALIGNMENT_LEFT,2)
+	tx("余烬远征",78,48,30,PAPER,145,HORIZONTAL_ALIGNMENT_LEFT,2)
 	rect(228,20,1,34,RULE)
-	tx(subtitle,253,45,21,GOLD,-1,HORIZONTAL_ALIGNMENT_LEFT,1)
+	tx(subtitle,253,45,21,GOLD,339 if in_field else 456,HORIZONTAL_ALIGNMENT_LEFT,1)
 	tx("火种",730,45,16,DIM)
 	for i in 3:
 		diamond(793+25*i,38,9,Color("#ffac58") if state.fire>i else RULE)
@@ -81,11 +81,15 @@ func title_page() -> void:
 			button("help",317,544,195,55,"操作说明",0,19)
 	if game.archive.message:
 		wrap_text(game.archive.message,108,739,560,16,DANGER)
-	button("chapter",106,659,230,47,"第一幕独立演练",3,16)
+	button("chapter",106,653,172,45,"第一幕独立演练",3,16)
+	button("settings",288,653,107,45,"设置",0,17)
+	button("atlas",405,653,107,45,"图鉴",0,17)
 	if game.book.rows:
-		button("book",348,659,164,47,"远征纪要",0,16)
+		button("book",346,769,166,44,"远征纪要",0,16)
+	if not resume and not game.archive.message:
+		button("continue",106,711,406,39,"继续远征  ·  暂无进行中的远征",3,15,false)
 	button("quit",106,768,140,45,"退出游戏",3,16)
-	tx("0.3.0    /    三幕远征",270,798,15,DULL)
+	tx("0.4.0    /    三幕远征",106,856,15,DULL)
 
 func contract_page() -> void:
 	_shade(0.83)
@@ -246,6 +250,7 @@ func choices_page() -> void:
 		tx(("遗物 · 全队" if id in DB.RELICS else "装备 · 可拆卸")+"    "+id,x+132,423,16,DIM)
 		rule(x+32,465,373)
 		wrap_text(info[1],x+32,506,377,18,PAPER,28)
+		button("prize_info:"+str(i),x+32,557,373,42,"与持有物对照",3,16)
 		button(("recast:" if forge else "claim:")+str(i),x+32,613,373,62,"替换" if forge else "获得遗物" if id in DB.RELICS else "收入行囊",1,20)
 	if forge:
 		button("recast:-1",640,762,320,52,"保留原件")
@@ -290,11 +295,18 @@ func _stroke(values: Array,tint: Color,weight:=2.5) -> void:
 	draw_polyline(points,tint,weight,true)
 
 func insignia(id: String,p: Vector2,radius: float,c: Color) -> void:
-	draw_set_transform(p,0,Vector2.ONE*radius/24.0)
+	draw_set_transform(sheet_origin+p*sheet_scale,0,Vector2.ONE*radius*sheet_scale/24.0)
 	var origin:=Vector2.ZERO
 	draw_circle(origin,24,DEEP)
 	draw_arc(origin,22,0,TAU,42,Color(c,0.54),1.4,true)
-	match id:
+	var variant:="" if not id.begins_with("U") or id.length()!=4 else id.right(1)
+	if variant:id=id.left(3)
+	var role: String={
+		"E01":"U02","E02":"U03","E03":"U01","E04":"wing","E05":"U07","E06":"silent","E07":"I11",
+		"E08":"U10","E09":"U11","E10":"fang","E11":"I03","E12":"U08","E13":"wing","E14":"R14",
+		"E15":"I19","B01":"gate","B02":"U10","B02E":"U10","B03":"dragon",
+		"S01":"U06","S02":"U11","S03":"U08","S04":"U12"}.get(id,id)
+	match role:
 		"U01","I01","R08","R13":
 			_stroke([-13,-11,0,-16,13,-11,11,5,0,16,-11,5,-13,-11],c)
 			if id=="R13":
@@ -369,5 +381,99 @@ func insignia(id: String,p: Vector2,radius: float,c: Color) -> void:
 		"R23":
 			draw_arc(Vector2.ZERO,14,0,TAU,28,c,3,true)
 			rim(Rect2(-5,-5,10,10),c,3)
-		_:diamond(0,0,11,c)
-	draw_set_transform(Vector2.ZERO,0,Vector2.ONE)
+		"U09","I10","R09":
+			for i in 6:
+				var direction:=Vector2.RIGHT.rotated(i*PI/3)
+				draw_line(origin,direction*16,c,2.3,true)
+				for d in [-1,1]:draw_line(direction*9,direction*12+direction.orthogonal()*4*d,c,1.7,true)
+			diamond(0,0,5,DANGER if role=="R09" else GOLD if role=="I10" else SKY)
+		"U11","R12":
+			_stroke([-8,13,-8,6,-14,2,-14,-7,-7,-14,7,-14,14,-7,14,2,8,6,8,13,-8,13],c)
+			for sign_x in [-1,1]:
+				draw_circle(Vector2(sign_x*6,-2),3.4,PAPER)
+				rect(sign_x*3-1,8,2,5,c)
+			if role=="R12":_stroke([-8,-10,-11,-16,11,-16,8,-10],GOLD)
+		"U12","I19":
+			_stroke([-8,15,-1,-13],PAPER,3.2)
+			if role=="U12":
+				_stroke([-12,-12,2,-12,12,-7,16,4,9,-2,-3,-6,-12,-5],c,3)
+			else:
+				_stroke([-12,-15,-1,-10,12,-12,14,0,8,6,1,-3,-15,-7,-12,-15],c)
+		"I02":
+			_stroke([-6,-15,6,-15,11,-5,16,13,4,10,-1,15,-16,12,-11,-4,-6,-15],c)
+			_stroke([-5,-10,0,0,5,-10],PAPER)
+		"I05","I15":
+			_stroke([-13,14,5,-4],PAPER,4)
+			_stroke([0,-7,14,-15,12,-2,6,0,0,-7],c)
+			if role=="I15":_stroke([-5,-2,6,8],GOLD,4)
+		"I07","R21","R24":
+			draw_arc(origin,11,0,TAU,28,c,3,true)
+			for i in 8:
+				var d:=Vector2.RIGHT.rotated(i*PI/4.0)
+				draw_line(d*10,d*16,c,4 if role=="I07" else 2,true)
+			if role=="R21":draw_arc(origin,5,0,TAU,16,PAPER,2,true)
+			elif role=="R24":_stroke([-8,8,-2,-2,8,-8,2,2,-8,8],GOLD)
+		"I09","R15":
+			draw_arc(Vector2(-4,4),9,.5,TAU,26,c,3,true)
+			_stroke([3,9,10,6,10,-8],c)
+			if role=="I09":
+				diamond(10,-11,5,DANGER)
+				_stroke([1,-14,4,-11],GOLD)
+			else:_stroke([-13,-6,10,-12,14,-7,5,0],PAPER)
+		"I12":
+			_stroke([-14,9,-6,3,2,-12,15,-8,9,6,0,13,-14,13,-14,9],c)
+			_stroke([-2,-7,13,-1,-1,9],PAPER)
+		"I13":
+			_stroke([-11,-14,3,-14,4,0,15,5,15,10,-11,10,-11,-14],c)
+			for i in 4:diamond(i*7-9,13,2.6,GOLD)
+		"I17":
+			_stroke([-11,15,-11,-16],PAPER,3.2)
+			_stroke([-10,-12,3,-15,14,-11,8,-5,13,2,0,-1,-10,3],c)
+		"I18","R03":
+			_stroke([0,-15,10,2,9,9,3,14,-4,14,-10,7,-9,1,0,-15],c)
+			diamond(0,5,5,DANGER)
+			if role=="R03":_stroke([-14,4,-10,14,10,14,14,4],GOLD)
+		"I20","R04":
+			_stroke([-11,-14,11,-14,-9,13,9,13,-11,-14],c)
+			_stroke([-6,11,0,5,6,11],GOLD)
+			if role=="I20":_stroke([-13,-5,-15,5,15,5,13,-5],PAPER,1.7)
+		"R01","R20":
+			rim(Rect2(-15,-10,30,21),c,2.5)
+			_stroke([-14,-9,0,2,14,-9],PAPER)
+			diamond(0,3,5,DANGER if role=="R01" else GOLD)
+		"R07","R17":
+			_stroke([-7,-15,7,-15,4,-14,4,-5,13,8,9,14,-10,14,-13,8,-4,-5,-4,-14],c)
+			_stroke([-8,4,8,4],SKY)
+			if role=="R07":
+				draw_circle(Vector2(-3,8),3,GOLD)
+				draw_circle(Vector2(2,-5),2,DANGER)
+		"R10","silent":
+			_stroke([-14,6,-10,3,-8,-9,0,-14,8,-9,10,3,14,6,-14,6],c)
+			_stroke([-14,13,13,-13],DANGER if role=="silent" else GOLD,3)
+		"R11":
+			_stroke([-7,-15,7,-15,11,-7,7,15,-7,15,-11,-7,-7,-15],c)
+			_stroke([-5,-4,5,-4,0,-4,0,7],PAPER)
+		"R14","gate":
+			_stroke([-14,13,-14,-13,-8,-13,-8,-8,-3,-8,-3,-14,3,-14,3,-8,9,-8,9,-13,14,-13,14,13,6,13,6,2,0,-2,-6,2,-6,13,-14,13],c)
+			if role=="R14":diamond(0,8,4,DANGER)
+		"R19":
+			_stroke([-10,14,5,-3,-4,-11,-12,-6,8,9,15,0,4,-9],c,4)
+		"R22":
+			for i in [-1,0,1]:_stroke([-15,7*i+1,-6,7*i-3,6,7*i+1,14,7*i-2],c if i else PAPER)
+		"R25":
+			_stroke([-15,10,-8,-11,6,-12,14,-3,10,9,-8,9,-15,10],c)
+			_stroke([-7,-9,0,8,6,-10,8,9],GOLD)
+		"wing","dragon","fang":
+			for d in [-1,1]:
+				_stroke([0,12,5*d,-6,16*d,-14,12*d,0,6*d,11,0,12],c)
+				if role=="dragon":_stroke([0,11,2*d,-9,7*d,-16],GOLD)
+			if role=="fang":diamond(0,0,6,PAPER)
+		_:diamond(0,0,10,c)
+	if variant:
+		draw_circle(Vector2(15,14),8,DEEP)
+		if variant=="A":diamond(15,14,6,GOLD)
+		else:_stroke([9,11,15,17,21,11],TEAL,3.5)
+	elif id!=role:
+		var count:=2 if id=="B02E" else 1
+		for i in count:diamond(14+i*5,-15+i*6,3,DANGER if id[0]=="E" else GOLD)
+	draw_set_transform(sheet_origin,0,Vector2.ONE*sheet_scale)
