@@ -9,6 +9,7 @@ var j:=Journey.new()
 var extra:=false
 var favorite:=""
 var actions: Array=[]
+var purchases: Array=[]
 
 func start(n: int,contract: int,long_route: bool) -> void:
 	extra=long_route
@@ -68,10 +69,12 @@ func _score(code: String) -> int:
 
 func prepare() -> Array:
 	actions=[]
+	purchases=[]
 	var boss: bool=j.s.node=="B"
 	if not j.s.attempt:
 		if j.s.act==1 and j.s.node=="N1" and j.s.contract==0:
 			for i in [0,1]:
+				purchases.append(j.s.shop[i])
 				j.buy(i)
 				actions.append(["buy",i,""])
 			_progress("U01")
@@ -94,6 +97,7 @@ func prepare() -> Array:
 			var cell: String=_slot(code) if j.front().size()<j.cap() and not j.copies(code) else ""
 			if not j.buy(best,cell):
 				break
+			purchases.append(code)
 			actions.append(["buy",best,cell])
 			_progress(code)
 		for u in j.bench():
@@ -117,11 +121,9 @@ func prepare() -> Array:
 	for u in front:
 		var cmd: String="C00"
 		if boss and j.s.act==1:
-			cmd="C04"
-		elif boss and j.s.act==3:
-			cmd="C02"
-		elif boss and j.s.act==2:
-			cmd="C02" if j.s.attempt%2==0 else "C00"
+			cmd="C04" if not j.s.attempt or DB.Roster.STATS[u.code][5]>1 else "C00"
+		elif boss:
+			cmd=["C02","C00","C04"][mini(2,j.s.attempt)]
 		elif j.s.attempt:
 			cmd=["C00","C03","C04"][mini(2,j.s.attempt)]
 		if (u.cmd!=cmd or u.id in j.s.broken) and j.order(u.id,cmd):

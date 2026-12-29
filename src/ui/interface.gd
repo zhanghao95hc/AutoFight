@@ -261,7 +261,7 @@ func _prompts() -> void:
 		tx("战斗暂停",511,127,20,GOLD,210,MID)
 	elif b.tick>=1100:
 		rect(445,97,340,45,Color("#3b1218e6"))
-		tx("残火 · 每秒损失生命" if b.tick>=1200 else "残火即将降临",445,128,19,DANGER,340,MID)
+		tx("残火 · 每秒损失 4% 最大生命" if b.tick>=1200 else "%.1f 秒后进入残火"%((1200-b.tick)/20.0),445,128,19,DANGER,340,MID)
 	if game.notice_sec>0 or game.choosing:
 		rect(369,743,493,50,Color("#091b20ed"))
 		tx(game.notice if game.notice_sec>0 else "点选另一名己方团员作为护卫对象",369,776,18,PAPER,493,MID)

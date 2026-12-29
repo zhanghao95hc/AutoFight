@@ -119,6 +119,10 @@ func expedition(team: int,extra: bool) -> void:
 				if act==2:
 					await resume_at("combat")
 					await press("primary")
+					for step in 75:
+						if g.phase=="done" or g.sim.hazards.stops:break
+						await frame(1.0)
+					if g.phase!="done":await photo("stop"+str(team))
 			await frame(76.0)
 			await frame()
 			print("Full UI ",team," ",act," ",node," ",g.sim.outcome," ",g.sim.tick," ",g.run.s.gold)
@@ -184,17 +188,18 @@ func expedition(team: int,extra: bool) -> void:
 func trial() -> void:
 	await begin_full(17,0)
 	await press("enter:N1")
-	for id in [2,3]:
-		await person(id)
-		await press("bench")
+	await person(2)
+	await press("bench")
+	await drag(1,"I6")
 	await press("primary")
 	await frame(1.1)
 	await frame(76.0)
 	await frame()
-	verify(g.sim.outcome=="loss" and g.sim.tick==667 and g.run.s.fire==2,"T15 defeat")
+	verify(g.sim.outcome=="loss" and g.sim.tick==960 and g.run.s.fire==2,"T15 defeat")
+	await photo("defeat-advice")
 	var original: Dictionary=g.run.s.duplicate(true)
 	await press("trial")
-	verify(g.official!=null and g.run.s.army.size()==1 and not g.hud.buttons.has("roll"),"trial scope")
+	verify(g.official!=null and g.run.s.army.size()==2 and not g.hud.buttons.has("roll"),"trial scope")
 	await person(1)
 	await press("cmd:C02")
 	await photo("trial")
@@ -203,10 +208,10 @@ func trial() -> void:
 	await frame(76.0)
 	await frame()
 	await photo("comparison")
-	verify(g.sim.outcome=="win" and g.sim.tick==1130 and g.trial_outcome.alive==1 and not g.trial_base.win,"T15 reversal")
+	verify(g.sim.outcome=="win" and g.sim.tick==822 and g.trial_outcome.alive>0 and not g.trial_base.win,"T15 reversal")
 	await press("trial_back")
-	verify(g.run.s==original and g.archive.restore()==original and g.sim.tick==667,"T15 no write")
-	print("T15 loss 667 to win 1130, official fire ",g.run.s.fire)
+	verify(g.run.s==original and g.archive.restore()==original and g.sim.tick==960,"T15 no write")
+	print("T15 loss 960 to win 822, official fire ",g.run.s.fire)
 	for i in 2:
 		await press("primary")
 		verify(g.run.s.phase=="prep" and g.run.find(1).cmd=="C00","official retry")

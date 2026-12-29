@@ -1,5 +1,6 @@
 extends RefCounted
 
+const Balance = preload("res://src/core/balance.gd")
 const Roster = preload("res://src/core/roster.gd")
 const Grid = preload("res://src/core/grid.gd")
 
@@ -108,7 +109,7 @@ var last_cast_hits: Dictionary={}
 var spell_count:=0
 var movement_notes:=""
 
-func _init(spec: Dictionary, rate: int) -> void:
+func _init(spec: Dictionary, rate: int, encounter: String = "") -> void:
 	id = spec.id
 	code = spec.code
 	var row: Array = Roster.STATS[code]
@@ -134,9 +135,22 @@ func _init(spec: Dictionary, rate: int) -> void:
 	var mult: int=[0,100,165,265][star]
 	max_hp=roundi(row[1]*mult/100.0)
 	atk=roundi(row[2]*mult/100.0)
-	if code.begins_with("E"):
-		max_hp=roundi(row[1]*rate*[0,100,140,190][region]*(150 if elite else 100)/1000000.0)
-		atk=roundi(row[2]*rate*[0,100,125,155][region]*(120 if elite else 100)/1000000.0)
+	if encounter and code in Balance.BOSSES:
+		max_hp=Balance.BOSSES[code][0]
+		atk=Balance.BOSSES[code][1]
+	elif code.begins_with("E"):
+		var health_rate: int
+		var attack_rate: int
+		if encounter:
+			var scale: Array=Balance.ENEMIES[region-1][encounter]
+			health_rate=scale[0]*100
+			attack_rate=scale[1]*100
+		else:
+			# Practice boards and existing recordings retain the original rule set.
+			health_rate=rate*[0,100,140,190][region]
+			attack_rate=rate*[0,100,125,155][region]
+		max_hp=roundi(row[1]*health_rate*(150 if elite else 100)/1000000.0)
+		atk=roundi(row[2]*attack_rate*(120 if elite else 100)/1000000.0)
 	hp = max_hp
 	armor = row[3]
 	resist = row[4]

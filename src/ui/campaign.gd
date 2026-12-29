@@ -317,6 +317,9 @@ func _hint(compact: bool) -> void:
 		button("intro_tip",43,260,176,32,"查看引导" if game.skip_tips else "跳过引导",3,15)
 	elif state.node=="B":
 		tx(["正面 10   /   侧面 100","停钟限时   5 秒","龙息   /   半血锁两行"][state.act-1],43,282,16,GOLD)
+	elif game.config.has("tuning"):
+		var scale: Array=game.Journey.Balance.ENEMIES[state.act-1][state.node]
+		tx("生命 %d%% · 攻击 %d%%"%scale,43,282,15,GOLD,181)
 	else:
 		tx("普通敌军  %d%%"%info[2],43,282,16,GOLD)
 	if compact:
@@ -471,10 +474,12 @@ func _summary() -> void:
 	var won: bool=state.last.win
 	var stats: Dictionary={}
 	var first:=""
+	var fatal: Dictionary={}
 	for e in b.events:
-		if e.key=="death" and not first:
+		if e.key=="death" and not first and not b.unit(e.dst).enemy and not b.unit(e.dst).derived:
+			if e.get("parent",0)>0:fatal=b.events[e.parent-1]
 			first="%.2f 秒   "%(e.tick/20.0)+e.msg
-		if e.key=="hit" and not b.unit(e.dst).enemy:
+		if e.key=="hit" and not b.unit(e.dst).enemy and not b.unit(e.dst).derived:
 			stats[e.dst]=stats.get(e.dst,0)+e.lost
 	var most: int=stats.values().max() if stats else 0
 	panel_box(30,106,412,365)
@@ -482,9 +487,9 @@ func _summary() -> void:
 	tx("%.2f 秒"%(b.tick/20.0),290,160,18,DIM,122,END)
 	tx("烽火台就在眼前" if won and state.act==3 and state.node=="B" else "获得 %d 金    含利息 %d 金"%[state.last.coins,state.income] if won else "失去 1 火种    剩余 %d 颗"%state.fire,56,206,19,TEAL if won else DANGER)
 	rule(55,231,360)
-	tx(first if first else "未发生减员",55,270,17,PAPER,359)
+	tx(first if first else "我方团员全员生还",55,270,17,PAPER,359)
 	if most:
-		tx("承伤最多    "+b.unit(stats.find_key(most)).title+"   %s"%most,55,311,17,PAPER)
+		tx("承伤最多    "+b.unit(stats.find_key(most)).title+"   %s"%most,55,311,17,PAPER,355)
 	var impact: String=journey.encounter()[6]
 	if b.boss_id:
 		impact="石像正面甲板共抵消 %d 点伤害。突袭可绕到侧后方。"%b.front_loss
@@ -493,12 +498,13 @@ func _summary() -> void:
 			var target: String="D3" if origin.x<=4 else "G3"
 			impact="%s 被减免最多。给输出手下达突袭，试着从 %s 一侧进攻。"%[Grid.label(origin),target]
 	elif b.hazards.bells:
-		impact="停钟 %d 次，须在 5 秒内击倒另一人。"%b.hazards.stops
+		impact="停钟 %d 次。"%b.hazards.stops
 		if b.hazards.closest_miss>=0:
 			impact+="最接近的一次晚了 %.2f 秒。"%(b.hazards.closest_miss/20.0)
+		impact+="两翼分开压血，停钟后 5 秒内击倒另一人。"
 	elif b.hazards.dragon:
 		for e in b.events:
-			if e.key=="alert" and e.skill=="breath":
+			if e.key=="alert" and e.skill=="breath" and not b.unit(e.dst).derived:
 				impact="%.2f 秒    "%(e.tick/20.0)+e.msg+"。尝试分散站位，预留空格。"
 				break
 	elif state.node=="N1" and state.act==1:
@@ -510,6 +516,19 @@ func _summary() -> void:
 		elif e.key=="cancel" and e.skill=="stab" and intercept and e.src==intercept.dst:
 			impact="%.2f 秒 %s拦下刃鸦，%.2f 秒突刺取消。"%[intercept.tick*.05,b.unit(intercept.src).title,e.tick*.05]
 			break
+	if not won and state.node!="B" and not state.last.yielded:
+		var gaps: int=journey.cap()-journey.front().size()
+		if gaps>0:
+			impact="还有 %d 个空位。可将待命团员拖上棋盘，或从商店直接招募上阵。"%gaps
+		elif fatal and fatal.key=="hit":
+			var counter: String={
+				"pool":"把后排分到两翼，避开重叠火池。",
+				"burn":"把后排分到两翼，减少同时被点燃的人数。",
+				"barrel":"远离油桶，等敌军先进入爆炸范围。",
+				"stab":"让护卫站在后排身旁，拦截刃鸦。",
+				"ember":"战斗拖入残火。换上输出手，优先处理治疗者。"
+			}.get(fatal.skill,journey.encounter()[6])
+			impact="致命一击    "+fatal.msg+"。"+counter
 	wrap_text(impact,55,360,353,17,DIM,26)
 	if not won and state.fire>0:
 		tx("保留商店和队伍，可免费改阵",55,444,16,GOLD)
@@ -694,15 +713,20 @@ func _boss_status() -> void:
 			var bell=h.bells[i]
 			var x: int=43+i*161
 			tx(bell.title,x,131,18,GOLD)
-			tx("停钟 %.2f 秒"%((bell.stopped-b.tick)/20.0) if bell.stopped else "%d / 3600"%bell.hp,x,158,16,TEAL if bell.stopped else PAPER)
-			meter(x,170,142,6,bell.hp/3600.0,DANGER)
+			tx("停钟 %.2f 秒"%((bell.stopped-b.tick)/20.0) if bell.stopped else "%d / %d"%[bell.hp,bell.max_hp],x,158,16,TEAL if bell.stopped else PAPER,146)
+			meter(x,170,142,6,float(bell.hp)/bell.max_hp,DANGER)
 		var gap: int=absi(h.bells[0].hp-h.bells[1].hp)
-		tx("生命差 %d   /   5 秒内双停钟"%gap,43,213,16,DIM)
+		var active: bool=h.bells[0].stopped or h.bells[1].stopped
+		var target=h.bells[0] if h.bells[0].hp>h.bells[1].hp else h.bells[1]
+		if active:
+			tx("追击%s   ·   超时复苏 %d 生命"%[target.title,roundi(target.max_hp*0.35)],43,213,16,GOLD,307)
+		else:
+			tx("生命差 %d   /   5 秒内双停钟"%gap,43,213,16,DIM,307)
 	elif h.dragon:
 		panel_box(25,97,313,118)
 		tx("深渊巨龙",43,130,19,GOLD)
-		tx("%d / 12800"%h.dragon.hp,141,130,16,PAPER,178,END)
-		meter(43,144,276,7,h.dragon.hp/12800.0,DANGER)
+		tx("%d / %d"%[h.dragon.hp,h.dragon.max_hp],141,130,16,PAPER,178,END)
+		meter(43,144,276,7,float(h.dragon.hp)/h.dragon.max_hp,DANGER)
 		var next: int=posmod(100-b.tick,180)
 		tx("龙息将至    %.2f 秒"%((h.breath_due-b.tick)/20.0) if h.breath_due else ("狂怒 · 双行" if h.furious else "龙息")+"   %.1f 秒后锁行"%(next/20.0),43,189,16,GOLD if h.breath_due else DIM)
 

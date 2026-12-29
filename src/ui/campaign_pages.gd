@@ -69,7 +69,8 @@ func title_page() -> void:
 	if open:
 		var scene: String=DB.TITLES[resume.act-1]
 		button("continue",106,450,406,68,"继续远征    ·    "+scene,2,22)
-		tx("火种 %s    /    %s 金    /    种子 %s"%[resume.fire,resume.gold,resume.seed],108,548,16,DIM)
+		var legacy: String="    ·    旧版规则" if resume.rules==game.Journey.LEGACY else ""
+		tx("火种 %s    /    %s 金    /    种子 %s%s"%[resume.fire,resume.gold,resume.seed,legacy],108,548,16,DIM)
 		button("begin",106,577,195,56,"新远征",0,20)
 		button("drill",316,577,196,56,"战术演练",0,20)
 	else:
@@ -89,7 +90,7 @@ func title_page() -> void:
 	if not resume and not game.archive.message:
 		button("continue",106,711,406,39,"继续远征  ·  暂无进行中的远征",3,15,false)
 	button("quit",106,768,140,45,"退出游戏",3,16)
-	tx("0.4.0    /    三幕远征",106,856,15,DULL)
+	tx("0.5.0    /    三幕远征 Demo",106,856,15,DULL)
 
 func contract_page() -> void:
 	_shade(0.83)

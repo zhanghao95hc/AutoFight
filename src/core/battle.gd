@@ -21,8 +21,9 @@ func _init(data: Dictionary) -> void:
 	grid = Grid.new(data.map,data.get("flipped",false))
 	drill = data.get("drill",false)
 	var iron := {}
+	var encounter: String = data.node if data.get("tuning") == Unit.Balance.TAG else ""
 	for spec in data.army:
-		var u := Unit.new(spec, data.get("rate",100))
+		var u := Unit.new(spec, data.get("rate",100), encounter)
 		assert(grid.valid(u.pos) and not by_id.has(u.id) and not occupied().has(u.pos))
 		units.append(u)
 		by_id[u.id] = u

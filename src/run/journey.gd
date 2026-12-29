@@ -4,11 +4,16 @@ const DB = preload("res://src/core/chapter.gd")
 const Grid = preload("res://src/core/grid.gd")
 const MARCH = [["N1"],["N2A","N2B"],[],["N3"],["X"],[],["B"]]
 const SCHEMA := 2
-const RULES := "journey-0.3"
+const Balance = preload("res://src/core/balance.gd")
+const LEGACY := "journey-0.3"
+const RULES := "journey-0.5"
 var s: Dictionary={}
 
 static func content_id() -> int:
-	return hash([RULES,DB.LATER,DB.STARS,DB.EVENTS,DB.Roster.STATS,DB.FIGHTS,DB.ORDERS,DB.LINKS,DB.PATHS,DB.ITEMS,DB.RELICS])
+	return hash([RULES,legacy_id(),Balance.TAG,Balance.ENEMIES,Balance.BOSSES])
+
+static func legacy_id() -> int:
+	return hash([LEGACY,DB.LATER,DB.STARS,DB.EVENTS,DB.Roster.STATS,DB.FIGHTS,DB.ORDERS,DB.LINKS,DB.PATHS,DB.ITEMS,DB.RELICS])
 
 func encounter(key: String="") -> Array:
 	return DB.encounter(s.act,key if key else s.node)
@@ -50,7 +55,8 @@ func cross() -> bool:
 
 func _rng(key: String) -> RandomNumberGenerator:
 	var rng:=RandomNumberGenerator.new()
-	var rules: String=RULES+"-"+str(s.act) if s.full else "act1-0.2"
+	# Keep shops, events and rewards comparable across balance revisions.
+	var rules: String=LEGACY+"-"+str(s.act) if s.full else "act1-0.2"
 	rng.seed=("%s/%s/%s"%[rules,s.seed,key]).hash()
 	return rng
 
@@ -326,8 +332,14 @@ func battle_data() -> Dictionary:
 	var data: Array=encounter()
 	var party:=front().duplicate(true)
 	party.append_array(DB.foes(s.node,s.flip,s.act))
-	return {"region":s.act,"flipped":s.node=="N3" and s.flip,"map":data[1],"rate":data[2],"node":s.node,"army":party,"mirror":s.mirror,
+	var input:={"region":s.act,"flipped":s.node=="N3" and s.flip,"map":data[1],"rate":data[2],"node":s.node,"army":party,"mirror":s.mirror,
 		"seed":s.seed,"relics":s.relics.duplicate(),"links":links(),"cap":cap()}
+	if s.full and s.rules==RULES:
+		party.sort_custom(func(a,b):return a.id<b.id)
+		input.tuning=Balance.TAG
+		input.rules=s.rules
+		input.content=s.content
+	return input
 
 func deploy_lock() -> bool:
 	if s.phase!="prep" or not front() or s.broken or front().size()>cap():

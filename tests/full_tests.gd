@@ -110,23 +110,30 @@ func chains() -> void:
 	print("T11 reactions, cap, healing, lethal and rewind")
 
 func bells() -> void:
-	for late in [false,true]:
-		var b:=A.new(setup(2,6).battle_data())
-		var west=b.hazards.bells[0]
-		var east=b.hazards.bells[1]
-		b.tick=200
-		lethal(b,b.unit(1),west)
+	for legacy in [true,false]:
+		for late in [false,true]:
+			bell_boundary(late,legacy)
+	print("T12 inclusive 300 and late 301, legacy and current")
+
+func bell_boundary(late: bool,legacy: bool) -> void:
+	var data:=setup(2,6).battle_data()
+	if legacy:
+		data.erase("tuning")
+	var b:=A.new(data)
+	var west=b.hazards.bells[0]
+	var east=b.hazards.bells[1]
+	b.tick=200
+	lethal(b,b.unit(1),west)
+	b._finish()
+	check(west.stopped==300 and not b.outcome and b.occupied().has(west.pos),"T12 stop")
+	b.tick=300
+	if late:
 		b._finish()
-		check(west.stopped==300 and not b.outcome and b.occupied().has(west.pos),"T12 stop")
-		b.tick=300
-		if late:
-			b._finish()
-			check(west.hp==1260 and not west.stopped,"T12 revival")
-			b.tick+=1
-		lethal(b,b.unit(1),east)
-		b._finish()
-		check(not b.outcome and b.hazards.closest_miss==1 if late else b.outcome=="win","T12 boundary")
-	print("T12 inclusive 300 and late 301")
+		check(west.hp==(1260 if legacy else 5915) and not west.stopped,"T12 revival")
+		b.tick+=1
+	lethal(b,b.unit(1),east)
+	b._finish()
+	check(not b.outcome and b.hazards.closest_miss==1 if late else b.outcome=="win","T12 boundary")
 
 func breath() -> void:
 	for test in ["free","blocked","root","rage","two"]:
