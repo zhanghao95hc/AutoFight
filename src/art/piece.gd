@@ -23,6 +23,8 @@ var facing := 0.0
 func _shield(f,side: Color,iron: Color) -> void:
 	f.box(Vector3(-0.26,0.51,0.23),Vector3(0.38,0.51,0.09),iron,Vector3(-7,-25,0))
 	f.box(Vector3(-0.285,0.51,0.281),Vector3(0.31,0.43,0.035),side,Vector3(-7,-25,0))
+	for d in [-1,1]:
+		f.box(Vector3(-.307+.112*d,.51,.288+.053*d),Vector3(.021,.395,.034),GOLD,Vector3(-7,-25,0))
 	f.box(Vector3(-0.30,0.53,0.313),Vector3(0.16,0.16,0.028),GOLD,Vector3(-7,-25,45))
 
 func _sword(f,heavy: bool,red: bool) -> void:
@@ -97,7 +99,11 @@ func build(u) -> void:
 		metal=Color("#935666")
 	# Carved base and a faction inlay remain level during movement and recoil.
 	f.post(Vector3.UP*0.044,Vector3(0.775,0.084,0.775),INK)
-	f.post(Vector3.UP*0.083,Vector3(0.769,0.036,0.769),trim)
+	f.post(Vector3.UP*.039,Vector3(.780,.022,.780),Color("#be8749"))
+	f.post(Vector3.UP*.085,Vector3(.775,.048,.775),trim)
+	for j in 4:
+		var inlay:=Vector3.FORWARD.rotated(Vector3.UP,j*PI*.5)*.305
+		f.box(inlay+Vector3.UP*.125,Vector3(.068,.018,.068),GOLD if u.branch else trim,Vector3(0,45,0))
 	f.post(Vector3.UP*0.104,Vector3(0.7,0.037,0.7),plate.darkened(0.4))
 	if u.star==3:
 		for i in 12:
@@ -146,13 +152,21 @@ func build(u) -> void:
 		blade.bake(offhand)
 	# Mantle, neckcloth, fastener and the emblem on the back.
 	f.taper(Vector3(0,0.535,-0.189),Vector3(0.51,0.46,0.16),side,Vector3(17,0,0))
-	f.box(Vector3(0,0.535,-0.278),Vector3(0.16,0.16,0.023),GOLD,Vector3(17,0,45))
+	# Distinct hems visible from the deployment camera behind the party.
+	var braid:=GOLD if not u.enemy else metal
+	f.box(Vector3(0,.365,-.323),Vector3(.455,.042,.029),braid,Vector3(17,0,0))
+	f.box(Vector3(0,.535,-.278),Vector3(.177,.177,.023),braid,Vector3(17,0,45))
+	f.box(Vector3(0,.535,-.294),Vector3(.087,.087,.015),side.darkened(.35),Vector3(17,0,45))
+	f.box(Vector3(0,.654,.184),Vector3(.106,.106,.032),braid,Vector3(0,0,45))
+	for d in [-1,1]:
+		f.rod(Vector3(.17*d,.698,.105),Vector3(.038*d,.644,.186),.026,braid)
 	f.post(Vector3.UP*0.76,Vector3(0.457,0.118,0.44),side)
 	f.oval(Vector3.UP*0.958,Vector3(0.475,0.475,0.46),INK)
 	if hood:
 		f.oval(Vector3(0,1.002,-0.058),Vector3(0.544,0.518,0.49),side if not winged else plate)
 		f.taper(Vector3(0,1.082,0.055),Vector3(0.514,0.145,0.486),plate if winged else side)
 		f.box(Vector3(0,0.887,0.193),Vector3(0.311,0.106,0.099),side)
+		f.post(Vector3(0,1.048,.055),Vector3(.519,.025,.491),braid)
 		if u.code in ["U03","U04","E02"]:
 			f.post(Vector3(-0.176,0.613,-0.204),Vector3(0.148,0.48,0.149),LEATHER,Vector3(0,0,-18))
 			for j in 3:

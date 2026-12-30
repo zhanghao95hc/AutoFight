@@ -1,33 +1,38 @@
-extends "res://src/ui/interface.gd"
+extends "res://src/ui/illustration.gd"
 
 const Advice=preload("res://src/run/advice.gd")
 const DB=preload("res://src/core/chapter.gd")
 const NODES=["风口驿道","分岔路","路边歇脚","灰栈桥腹地","炼油场悬赏","渡口营地","关税石像"]
 const CAPTIONS=["前哨","岔路","事件","腹地","精英","营地","首领"]
 const GILT=Color("#c39d5c")
-const PANEL=Color("#11242bed")
-const EDGE=Color("#58625b")
+const PANEL=Color("#0f2330f7")
+const EDGE=Color("#49616a")
 var state: Dictionary
 var journey
 
 func panel_box(x: float,y: float,w: float,h: float,c:=PANEL) -> void:
-	rect(x,y,w,h,c)
-	rim(Rect2(x,y,w,h),EDGE)
-	for edge in [x,x+w-24]:
-		for line_y in [y,y+h-1]:
-			rect(edge,line_y,24,1,GOLD)
+	var box:=Rect2(x,y,w,h)
+	draw_rect(Rect2(x+3,y+6,w,h),Color("#030c1466"))
+	wash(box,c.lightened(.022),c.darkened(.14))
+	rim(box,EDGE)
+	for end_x in [x,x+w-30]:
+		rule(end_x,y,30,GOLD)
+		rule(end_x,y+h-1,30,GILT)
+	for end_x in [x,x+w-1]:
+		rect(end_x,y,1,12,GILT)
+		rect(end_x,y+h-12,1,12,GILT)
 
 func heading(s: String,x: float,y: float,size:=26) -> void:
 	diamond(x+6,y-size*0.36,5,GOLD)
 	tx(s,x+24,y,size,PAPER,-1,HORIZONTAL_ALIGNMENT_LEFT,2)
 
 func _banner(subtitle: String, in_field:=false) -> void:
-	rect(0,0,1600,74,DEEP)
+	wash(Rect2(0,0,1600,74),Color("#142936"),DEEP)
 	rule(0,73,1600,GILT)
 	flame(43,37)
-	tx("余烬远征",78,48,30,PAPER,145,HORIZONTAL_ALIGNMENT_LEFT,2)
-	rect(228,20,1,34,RULE)
-	tx(subtitle,253,45,21,GOLD,339 if in_field else 456,HORIZONTAL_ALIGNMENT_LEFT,1)
+	tx("余烬远征",78,48,30,PAPER,135,HORIZONTAL_ALIGNMENT_LEFT,2)
+	rect(226,20,1,34,RULE)
+	tx(subtitle,248,45,21,GOLD,347 if in_field else 447,HORIZONTAL_ALIGNMENT_LEFT,1)
 	var resources: Dictionary=game.review_entry.get("opening",{}) if game.replay_only else state
 	var count: int=journey.front().size()
 	var limit: int=journey.cap()
@@ -37,15 +42,21 @@ func _banner(subtitle: String, in_field:=false) -> void:
 		limit=input.cap
 		tx("第 %d 战"%game.review_number,605,33,16,GOLD,104,MID)
 		tx("开战时",605,57,14,DIM,104,MID)
-	tx("火种",730,45,16,DIM)
+	for start in [714,880,1015]:
+		rect(start,21,1,32,RULE)
+	tx("火种",732,45,16,DIM)
 	if not resources:tx("未记录",788,45,16,DIM)
 	for i in (3 if resources else 0):
-		diamond(793+25*i,38,9,Color("#ffac58") if resources.fire>i else RULE)
-		diamond(793+25*i,38,3,PAPER if resources.fire>i else NIGHT)
-	tx("金币",900,45,16,DIM)
-	tx(str(resources.get("gold","—")),953,47,25,GOLD,-1,HORIZONTAL_ALIGNMENT_LEFT,1)
-	tx("上阵",1030,45,16,DIM)
-	tx("%d / %d"%[count,limit],1082,46,21,TEAL)
+		var x:=796+26*i
+		var live: bool=resources.fire>i
+		diamond(x,38,11,Color("#ff9a41") if live else DULL)
+		diamond(x,38,8,Color("#af4325") if live else NIGHT)
+		if live:diamond(x,39,5,Color("#ffedac"))
+	coin(Vector2(909,38),12)
+	tx("金币",928,45,15,DIM)
+	tx(str(resources.get("gold","—")),965,46,23,GOLD,43,MID,1)
+	tx("上阵",1032,45,16,DIM)
+	tx("%d / %d"%[count,limit],1084,46,21,TEAL,84,MID,1)
 	if game.official:
 		button("trial_back",1194,17,114,41,"退出试摆",1)
 	elif game.replay_only:
@@ -61,51 +72,50 @@ func _shade(strength:=0.8) -> void:
 	rect(0,0,1600,900,Color(DEEP,strength))
 
 func title_page() -> void:
-	for i in 160:
-		var alpha:=clampf(1.30-i/86.0,0.0,1.0)
-		rect(i*10,0,10,900,Color(DEEP,alpha*0.94))
-	for i in 36:
-		var t: float=game.table.ambient
-		var y:=fposmod(i*97.5-t*(12+i%7),830.0)
-		var x:=fposmod(i*271.0,1090.0)+452.0+sin(t*0.35+i)*8.0
-		diamond(x,y,1.4+i%3,Color(GOLD,0.27+0.16*sin(i+t)))
-	flame(125,154)
-	tx("渡 灰 河    /    停 钟 夜    /    复 燃",171,162,21,GOLD)
-	tx("余烬远征",97,288,101,PAPER,-1,HORIZONTAL_ALIGNMENT_LEFT,2)
-	rule(104,327,428,GILT)
-	diamond(534,327,5,GOLD)
-	tx("带着三粒火种，去点亮山顶的烽台。",106,379,23,PAPER)
+	landscape("cover",Rect2(0,0,1600,900))
+	wash(Rect2(0,0,812,900),Color("#041723e6"),Color("#05172700"),true)
+	wash(Rect2(0,688,1600,212),Color("#05172700"),Color("#03121c7d"))
+	cinders(514,390,610,503)
+	cinders(964,0,224,158)
+	cartouche(Vector2(124,126),41,GILT)
+	flame(124,126)
+	tx("渡 灰 河     ·     停 钟 夜     ·     复 燃",195,134,21,GOLD,354)
+	tx("余烬远征",80,293,110,Color("#041420"),-1,HORIZONTAL_ALIGNMENT_LEFT,2)
+	tx("余烬远征",79,288,110,Color("#ffe7b6"),-1,HORIZONTAL_ALIGNMENT_LEFT,2)
+	rule(88,329,432,GILT)
+	for x in [88,304,520]:diamond(x,329,5,GOLD)
+	tx("带着三粒火种，去点亮山顶的烽台。",91,379,22,PAPER,428)
 	var resume: Dictionary=game.resume_data
 	var open: bool=resume and resume.phase not in ["won","lost"]
 	if open:
 		var scene: String=DB.TITLES[resume.act-1]
-		button("continue",106,450,406,68,"继续远征    ·    "+scene,2,22)
+		button("continue",90,434,430,73,"继续远征    ·    "+scene,2,23)
 		var legacy: String="    ·    旧版规则" if resume.rules==game.Journey.LEGACY else ""
-		tx("火种 %s    /    %s 金    /    种子 %s%s"%[resume.fire,resume.gold,resume.seed,legacy],108,548,16,DIM)
-		button("begin",106,577,195,56,"新远征",0,20)
-		button("drill",316,577,196,56,"战术演练",0,20)
+		tx("火种 %s    /    %s 金    /    种子 %s%s"%[resume.fire,resume.gold,resume.seed,legacy],93,545,17,GOLD,428)
+		button("begin",90,568,207,55,"新远征",0,19)
+		button("drill",313,568,207,55,"战术演练",0,19)
 	else:
-		button("begin",106,456,406,68,"开始远征",2,24)
-		button("drill",106,544,195,55,"战术演练",0,19)
+		button("begin",90,434,430,73,"开始远征",2,25)
+		button("drill",90,526,207,55,"战术演练",0,19)
 		if resume:
-			button("continue",317,544,195,55,"上局纪要",0,19)
+			button("continue",313,526,207,55,"上局纪要",0,19)
 		else:
-			button("help",317,544,195,55,"操作说明",0,19)
+			button("help",313,526,207,55,"操作说明",0,19)
+	button("chapter",90,644 if open else 599,198,48,"第一幕独立演练",3,16)
+	button("atlas",302,644 if open else 599,102,48,"图鉴",3)
+	button("settings",418,644 if open else 599,102,48,"设置",3)
 	if game.archive.message:
-		wrap_text(game.archive.message,108,739,560,16,DANGER)
-	button("chapter",106,653,172,45,"第一幕独立演练",3,16)
-	button("settings",288,653,107,45,"设置",0,17)
-	button("atlas",405,653,107,45,"图鉴",0,17)
+		wrap_text(game.archive.message,91,724,580,16,DANGER,23)
+	elif not resume:
+		button("continue",90,667,430,42,"继续远征   ·   暂无进行中的远征",3,16,false)
 	if game.book.rows:
-		button("book",346,769,166,44,"远征纪要",0,16)
-	if not resume and not game.archive.message:
-		button("continue",106,711,406,39,"继续远征  ·  暂无进行中的远征",3,15,false)
-	button("quit",106,768,140,45,"退出游戏",3,16)
-	tx("0.5.0    /    三幕远征 Demo",106,856,15,DULL)
+		button("book",338,782,182,43,"远征纪要",0,16)
+	button("quit",90,782,135,43,"退出游戏",3,16)
+	tx("%s    /    三幕远征 Demo"%ProjectSettings.get_setting("application/config/version"),92,862,16,DIM)
 
 func contract_page() -> void:
-	_shade(0.83)
-	panel_box(128,48,1344,804)
+	vista("camp",.49)
+	panel_box(128,48,1344,804,Color("#0b1b27ef"))
 	var selected: int=maxi(0,game.company)
 	var full: bool=game.company>=0
 	tx("三  幕  远  征    /    选择委托" if full else "第一幕独立演练    /    守桥人",181,111,22,GOLD)
@@ -120,16 +130,21 @@ func contract_page() -> void:
 	for i in 3:
 		var code: String=DB.STARTERS[selected][i]
 		var x:=183+i*417
-		panel_box(x,305,400,232,STORM)
-		insignia(code,Vector2(x+50,364),31,TEAL)
-		tx(DB.name_of(code),x+101,373,27,PAPER,-1,HORIZONTAL_ALIGNMENT_LEFT,1)
-		tx(DB.ROLES[code],x+216,372,17,DIM)
-		tx(Roster.STATS[code][8],x+28,439,20,GOLD)
-		wrap_text(Roster.STATS[code][9].replace("，嘲讽","，\n嘲讽"),x+28,477,345,16,PAPER,25)
+		var hue: Color=[TEAL,Color("#bdde80"),GOLD][selected]
+		panel_box(x,296,400,254,Color("#1a3341"))
+		wash(Rect2(x+1,297,398,130),Color(hue,.12),Color(hue,0))
+		miniature(code,Vector2(x+76,374),58,hue)
+		tx(DB.name_of(code),x+158,362,28,PAPER,219,HORIZONTAL_ALIGNMENT_LEFT,1)
+		tx(DB.ROLES[code],x+158,401,18,hue,217)
+		insignia(code,Vector2(x+32,454),16,GOLD)
+		tx(Roster.STATS[code][8],x+60,461,19,GOLD,314)
+		wrap_text(Roster.STATS[code][9],x+21,493,359,16,PAPER,22,3)
 	tx("首店可以买两份盾卫契约，合成二星团员。" if not selected else "第一场悬赏保底为"+DB.name_of(DB.STARTERS[selected][0])+"，可在备战时改换悬赏。",184,591,18,TEAL)
 	rule(185,637,1226)
-	tx("远征种子",186,693,17,DIM)
-	tx(game.seed_text+"▏",185,738,26,PAPER)
+	tx("远征种子",186,679,17,DIM)
+	rect(185,694,222,54,DEEP)
+	rim(Rect2(185,694,222,54),EDGE)
+	tx(game.seed_text+"▏",198,730,24,PAPER,193)
 	tx("用退格和数字键修改",186,785,15,DIM)
 	button("random",426,695,141,52,"换一组")
 	button("home",919,694,145,57,"返回",3)
@@ -139,8 +154,11 @@ func act_name() -> String:
 	return ["第一幕","第二幕","第三幕"][state.act-1]+"   ·   "+DB.TITLES[state.act-1]
 
 func cross_page() -> void:
-	_shade(0.55)
+	vista("M02" if state.act==1 else "M03",.37)
 	panel_box(235,154,1130,574)
+	landscape("M02" if state.act==1 else "M03",Rect2(236,155,1128,260))
+	wash(Rect2(236,155,1128,260),Color(DEEP,.15),Color(NIGHT))
+	wash(Rect2(236,155,820,260),Color(DEEP,.93),Color(DEEP,0),true)
 	flame(319,244)
 	tx(act_name()+"   /   完成",371,251,21,GOLD)
 	tx("渡船灯火" if state.act==1 else "停钟之夜",298,359,55,PAPER,-1,HORIZONTAL_ALIGNMENT_LEFT,2)
@@ -167,57 +185,81 @@ func _event_route() -> void:
 
 func _route(stage: int) -> void:
 	panel_box(49,115,425,730)
-	tx(["灰河驿道","双钟修院","山顶铸炉"][state.act-1],89,185,36,PAPER,-1,HORIZONTAL_ALIGNMENT_LEFT,2)
-	tx(act_name()+"    /    种子 "+str(state.seed),90,223,17,GOLD)
-	rule(90,249,340)
+	landscape(["M02","M03","M05"][state.act-1],Rect2(50,116,423,149))
+	wash(Rect2(50,116,423,149),Color(DEEP,.38),Color(NIGHT))
+	tx(["灰河驿道","双钟修院","山顶铸炉"][state.act-1],85,187,37,PAPER,-1,HORIZONTAL_ALIGNMENT_LEFT,2)
+	tx(act_name()+"    /    种子 "+str(state.seed),87,227,17,GOLD,353)
 	for i in 7:
-		var y:=305+i*78
+		var y:=301+i*77
 		var here:=i==stage
-		var passed:=i<stage
-		var color:=GOLD if here else (TEAL if passed else DULL)
-		if i<6:
-			rect(109,y,2,79,TEAL if passed else RULE)
+		var passed: bool=i<state.stage
+		var hue:=GOLD if here else (TEAL if passed else DULL)
+		if i<6:rect(107,y,3,77,TEAL if passed else RULE)
+		var hit:=Rect2(71,y-32,381,64)
+		var id:="scout:"+str(i)
+		buttons[id]=Rect2(sheet_origin+hit.position*sheet_scale,hit.size*sheet_scale)
+		if here or buttons[id].has_point(game.cursor):
+			wash(hit,Color(hue,.25),Color(hue,.055),true)
+			rect(hit.position.x,hit.position.y,3,64,hue)
+		var p:=Vector2(108,y)
 		if here:
-			rect(141,y-27,297,55,Color("#35403a"))
-		var hit:=Rect2(78,y-30,375,61)
-		buttons["scout:"+str(i)]=Rect2(sheet_origin+hit.position*sheet_scale,hit.size*sheet_scale)
-		if buttons["scout:"+str(i)].has_point(game.cursor):
-			rim(hit,TEAL)
-		diamond(110,y,13 if here else 9,color)
-		diamond(110,y,5 if here else 4,DEEP)
-		var name: String=["前哨","分岔路","路边歇脚","腹地","精英悬赏","营地",journey.encounter("B")[0]][i]
+			var wave:=.5+.5*sin(motion_time*3.)
+			draw_circle(p,26+3*wave,Color(GOLD,.45-.21*wave),false,1.6,true)
+		cartouche(p,21,hue)
+		if passed:
+			draw_polyline(PackedVector2Array([p+Vector2(-9,0),p+Vector2(-3,6),p+Vector2(10,-7)]),hue,2.5,true)
+		else:
+			tx("0%d"%(i+1),84,y+6,15,hue,48,MID,1)
+		var name: String=[DB.MAPS[journey.encounter("N1")[1]],"选择路线","路边歇脚",DB.MAPS[journey.encounter("N3")[1]],DB.MAPS[journey.encounter("X")[1]],"补给整备",journey.encounter("B")[0]][i]
 		if i==1 and passed:
 			name=journey.encounter("N2A" if "N2A" in state.journey else "N2B")[0]
 		elif i==2:
 			name=DB.EVENTS[state.event][0].split("　")[0]
 		if i==4 and passed and "X" not in state.journey:
 			name="绕过悬赏"
-		tx(name,158,y+7,20,PAPER if here or passed else DIM)
-		tx(CAPTIONS[i],343,y+6,15,color,76,END)
+		tx(name,155,y+8,20,PAPER if here or passed else DIM,183,HORIZONTAL_ALIGNMENT_LEFT,1 if here else 0)
+		tx("所在站" if i==state.stage and stage!=i else CAPTIONS[i],345,y+6,16,hue,84,END)
+	rule(84,800,356)
+	tx("点选沿途各站   ·   查看详情",82,831,16,TEAL,360,MID)
 
-	tx("点选沿途各站   ·   查看详情",82,825,15,TEAL,360,MID)
+func _threat(foes: Array) -> String:
+	var threat:=Advice.threat(foes)
+	if "刃鸦" in threat:return "刃鸦  2 秒锁定，3 秒落地，3.4 秒突刺"
+	return threat
 
-func _encounter(key: String,x: int,y: int,w: int, act: bool) -> void:
+func _encounter(key: String,x: int,y: int,w: int,act: bool) -> void:
 	var row: Array=journey.encounter(key)
-	var name: String=DB.MAPS[row[1]]
-	panel_box(x,y,w,408)
-	tx(row[0]+"    /    "+name,x+26,y+52,24,PAPER,w-181,HORIZONTAL_ALIGNMENT_LEFT,2)
-	button("scout:%d:%d:map"%[state.stage,int(key=="N2B")],x+w-143,y+22,116,40,"看地形",0,15)
-	tx("上阵 8 人    ·    击倒巨龙，重燃烽火" if not row[4] else "上阵 %s    ·    胜利 +%s 金"%[row[3],row[4]],x+27,y+91,17,GOLD)
-	wrap_text(row[6],x+27,y+140,w-54,17,DIM)
+	var prefix:="scout:%d:%d"%[state.stage,int(key=="N2B")]
+	var large:=w>600
+	var h:=426
+	var foes:=DB.foes(key,state.flip,state.act)
+	panel_box(x,y,w,h)
+	var box:=Rect2(x+1,y+1,w-2,139)
+	landscape(row[1],box,Vector2(.5,.32 if row[1]=="M05" else .49))
+	wash(box,Color(NIGHT,.06),Color(NIGHT,.98))
+	wash(box,Color(DEEP,.66),Color(DEEP,0),true)
+	tx(row[0]+"    /    "+DB.MAPS[row[1]],x+26,y+74,27,PAPER,w-180,HORIZONTAL_ALIGNMENT_LEFT,2)
+	button(prefix+":map",x+w-143,y+26,118,43,"看地形",0,16)
+	tx("上阵 8 人    ·    击倒巨龙，重燃烽火" if not row[4] else "上阵 %s 人    ·    胜利 +%s 金"%[row[3],row[4]],x+27,y+115,18,GOLD,w-54)
+	wrap_text(row[6],x+27,y+162,w-54,18,PAPER,26,2)
 	var names:=PackedStringArray()
-	for foe in DB.foes(key,state.flip,state.act):
+	for foe in foes:
 		names.append(DB.name_of(foe.code)+("★" if foe.elite else "")+" "+foe.cell)
-	tx("敌军",x+28,y+205,15,DANGER)
-	wrap_text("   ".join(names),x+28,y+236,w-54,16,PAPER,23)
-	rule(x+28,y+277,w-56)
-	tx("胜利后任选一件" if row[4] else "终战   ·   至少一名正式团员生还",x+28,y+310,15,DIM)
+	diamond(x+31,y+219,5,DANGER)
+	tx("敌军 %d    /    "%foes.size()+_threat(foes),x+47,y+225,16,DANGER,w-74)
+	# Keep each name and cell together even on eight-enemy forks with larger text.
+	var columns:=5 if large else 4
+	var slot: float=(w-51.0)/columns
+	for i in names.size():
+		tx(names[i],x+27+(i%columns)*slot,y+259+floori(float(i)/columns)*29,16,DIM,slot-5)
+	rule(x+27,y+306,w-54)
+	tx("胜利后任选一件" if row[4] else "终战   ·   至少一名正式团员生还",x+27,y+337,16,GOLD,w-54)
 	var choices:=PackedStringArray()
 	for item in state.candidates.get(key,[]):
 		choices.append(DB.name_of(item))
-	button("scout:%d:%d"%[state.stage,int(key=="N2B")],x+24,y+328,w-48,53,"  /  ".join(choices)+"   ›" if choices else "查看战场与终战目标   ›",1,16)
+	button(prefix,x+24,y+353,w-48,50,"  /  ".join(choices)+"   ›" if choices else "查看战场与终战目标   ›",1,17)
 	if act:
-		button("enter:"+key,x,y+438,w,62,"前往"+row[0] if key!="X" else "接受悬赏",2,21)
+		button("enter:"+key,x,y+445,w,62,"前往"+row[0] if key!="X" else "接受悬赏",2,21)
 
 func _scout_grid(key: String,foes: Array) -> void:
 	var row: Array=journey.encounter(key)
@@ -261,7 +303,7 @@ func _scout() -> void:
 	tx(row[0]+"    /    "+DB.MAPS[row[1]]+("   ·   镜像" if key=="N3" and state.flip else ""),541,243,24,GOLD,504)
 	_scout_grid(key,foes)
 	tx("上阵 %d 人   ·   "%row[3]+("胜利 +%d 金"%row[4] if row[4] else "终战"),1040,242,20,PAPER,450)
-	tx("最早威胁   /   "+Advice.threat(foes),1040,294,16,DANGER,454)
+	tx("最早威胁   /   "+_threat(foes),1040,294,16,DANGER,454)
 	wrap_text(row[6],1040,339,447,16,PAPER,26)
 	for n in foes.size():
 		var u: Dictionary=foes[n]
@@ -282,7 +324,10 @@ func _scout() -> void:
 		tx(line,540,735,20,TEAL,933)
 
 func map_page() -> void:
-	_shade()
+	var backdrop: String=["M01","M03","M04"][state.act-1]
+	if state.stage in [2,5]:backdrop="camp"
+	elif state.stage!=1:backdrop=journey.encounter(journey.MARCH[state.stage][0])[1]
+	vista(backdrop,.77)
 	_banner(act_name()+"   /   路线")
 	var stage: int=state.stage
 	_route(stage)
@@ -300,7 +345,8 @@ func map_page() -> void:
 			if i==0:
 				flame(x+151,396)
 			else:
-				emblem(Vector2(x+151,396),29,TEAL if i==2 else GOLD)
+				if i==1:coin(Vector2(x+151,396),29)
+				else:insignia("I04",Vector2(x+151,396),35,TEAL)
 			tx(["添一把火","领取军饷","免费重铸"][i],x,489,26,PAPER,307,MID,2)
 			tx(["恢复 1 火种","获得 5 金","替换一件装备"][i],x,534,18,DIM,307,MID)
 			var use: bool=[state.fire<3,true,journey.equipment().size()>0][i]
@@ -308,7 +354,7 @@ func map_page() -> void:
 	else:
 		var options: Array=journey.MARCH[stage]
 		for i in options.size():
-			_encounter(options[i],540+507*i,259,483 if options.size()>1 else 888,true)
+			_encounter(options[i],540+507*i,242,483 if options.size()>1 else 888,true)
 		if stage==4:
 			tx("余火 %d  ·  接受后不可撤回  ·  胜后仍可扎营"%state.fire,542,802,16,GOLD,488)
 			button("visit:skip",1053,774,375,48,"绕过悬赏，直接去营地")
@@ -316,7 +362,7 @@ func map_page() -> void:
 			tx("两条路通往同一处驿站。确认后无法改道。",540,805,17,DIM)
 
 func choices_page() -> void:
-	_shade()
+	vista("camp" if game.page=="forge" else journey.encounter()[1],.68)
 	_banner(act_name()+"   /   "+("工坊" if game.page=="forge" else "战利品"))
 	var forge: bool=game.page=="forge"
 	var choices: Array=state.forge if forge else state.candidates[state.node]
@@ -327,35 +373,50 @@ func choices_page() -> void:
 		var info: Array=DB.RELICS[id] if id in DB.RELICS else DB.ITEMS[id]
 		var x:=115+466*i
 		panel_box(x,310,437,404)
-		insignia(id,Vector2(x+66,389),41,GOLD if id in DB.RELICS else TEAL)
-		tx(info[0],x+132,388,26,PAPER,-1,HORIZONTAL_ALIGNMENT_LEFT,2)
-		tx(("遗物 · 全队" if id in DB.RELICS else "装备 · 可拆卸")+"    "+id,x+132,423,16,DIM)
+		var hue:=GOLD if id in DB.RELICS else TEAL
+		var p:=Vector2(x+76,390)
+		wash(Rect2(x+1,311,435,151),Color(hue,.14),Color(hue,0))
+		cartouche(p,50,hue)
+		insignia(id,p,43,hue)
+		tx(info[0],x+149,387,27,PAPER,260,HORIZONTAL_ALIGNMENT_LEFT,2)
+		tx(("遗物 · 全队" if id in DB.RELICS else "装备 · 可拆卸")+"    "+id,x+149,423,16,DIM,268)
 		rule(x+32,465,373)
-		wrap_text(info[1],x+32,506,377,18,PAPER,28)
-		button("prize_info:"+str(i),x+32,557,373,42,"与持有物对照",3,16)
-		button(("recast:" if forge else "claim:")+str(i),x+32,613,373,62,"替换" if forge else "获得遗物" if id in DB.RELICS else "收入行囊",1,20)
+		wrap_text(info[1],x+32,490,377,17,PAPER,25,3)
+		button("prize_info:"+str(i),x+32,565,373,41,"与持有物对照",3,16)
+		button(("recast:" if forge else "claim:")+str(i),x+32,622,373,62,"替换" if forge else "获得遗物" if id in DB.RELICS else "收入行囊",1,20)
 	if forge:
 		button("recast:-1",640,762,320,52,"保留原件")
 	else:
 		tx("已持有    "+"   ·   ".join(state.relics.map(func(id):return DB.name_of(id))) if state.relics else "右上角可查看队伍与现有装备",117,782,17,DIM)
 
 func final_page() -> void:
-	_shade(0.75)
 	var win: bool=game.page=="won"
+	var scene: String=("cover" if state.full else "M02") if win else "camp"
+	vista("camp" if win else "cover",.79)
 	panel_box(272,93,1056,712)
+	var box:=Rect2(273,94,1054,271)
+	landscape(scene,box,Vector2(.5,.04 if scene=="cover" else .60))
+	wash(box,Color(NIGHT,.97),Color(NIGHT,0),true)
+	wash(box,Color(NIGHT,.02),NIGHT)
+	if win:cinders(815,104,412,218)
 	flame(346,162)
 	tx(act_name(),399,168,20,GOLD)
 	tx(("山巅复燃" if state.full else "渡船灯火") if win else "火种熄灭",324,267,58,PAPER,-1,HORIZONTAL_ALIGNMENT_LEFT,2)
-	tx(("火光越过山脊，修院钟楼与灰河的渡船依次回应。" if state.full else "石像的甲板崩落。河面上，渡船亮起了灯。") if win else "最后一粒火种熄灭了。可以回看这次远征，换一套战术再试。",327,323,21,DIM)
+	tx(("火光越过山脊，修院钟楼与灰河的渡船依次回应。" if state.full else "石像的甲板崩落。河面上，渡船亮起了灯。") if win else "最后一粒火种熄灭了。可以回看这次远征，换一套战术再试。",327,323,21,PAPER,953)
 	rule(329,366,939)
 	var won: int=state.history.filter(func(item):return item.win).size()
-	tx("胜场  %s      败退  %s      火种  %s      金币  %s      种子  %s"%[won,state.history.size()-won,state.fire,state.gold,state.seed],327,423,21,GOLD)
+	var metrics: Array=[won,state.history.size()-won,state.fire,state.gold,state.seed]
+	for i in metrics.size():
+		var x:=327+167*i
+		if i>0:rect(x-23,389,1,43,RULE)
+		tx(["胜场","败退","火种","金币","种子"][i],x,418,17,DIM)
+		tx(str(metrics[i]),x+55,421,25,GOLD if i>1 else (TEAL if i==0 else PAPER),203 if i==4 else 86,HORIZONTAL_ALIGNMENT_LEFT,1)
 	var steps: Array=state.trail+[state.journey]
 	var path: Array=[]
 	for i in steps.size():
 		var fork: String="N2A" if "N2A" in steps[i] else "N2B" if "N2B" in steps[i] else ""
 		path.append(DB.TITLES[i]+(" · "+DB.encounter(i+1,fork)[0] if fork else "")+(" + 悬赏" if "X" in steps[i] else ""))
-	tx("行程    "+"   /   ".join(path),327,485,18,PAPER)
+	tx("行程    "+"   /   ".join(path),327,485,18,PAPER,938)
 	tx("阵容    "+"  /  ".join(journey.front().map(func(u):return DB.title(u))),327,533,18,DIM,938)
 	tx("遗物    "+"  /  ".join(state.relics.map(func(r):return DB.name_of(r))),327,581,18,DIM,938)
 	var worst: Dictionary=state.history[0]

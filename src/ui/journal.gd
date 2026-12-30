@@ -1,9 +1,15 @@
 extends "res://src/ui/campaign_pages.gd"
 
-const Portrait=preload("res://src/art/portrait.gd")
 var miniatures: Array[Portrait]=[]
 
 func update_gallery(dt: float) -> void:
+	update_motion(dt,game.profile.prefs.calm)
+	var lineup: Array=[]
+	if game.page=="contract":
+		lineup=DB.STARTERS[maxi(0,game.company)]
+	elif game.page=="field" and game.phase=="ready" and not game.official:
+		lineup=game.run.s.shop
+	update_recruits(lineup)
 	var ids: Array=[]
 	if game.overlay=="atlas" and game.tab_index in [0,1,4,5]:
 		var id: String=game.profile.catalog[game.tab_index][game.atlas_index]

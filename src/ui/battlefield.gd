@@ -6,6 +6,8 @@ var low_flash:=false
 var overlay_hits: Array=[]
 var tag_count:=0
 var label_rects: Array[Rect2]=[]
+var keep_clear: Array[Rect2]=[]
+var callouts: Array=[]
 
 func tile(q: Vector2i, col: Color, edge: Color, thickness := 1.0, margin := 0.48) -> void:
 	var points:=PackedVector2Array()
@@ -38,8 +40,8 @@ func _cells() -> void:
 			var shade := Color.TRANSPARENT
 			var edge := Color("#ffefb42c") if ready else Color("#12292026")
 			if ready and y>=5 and not sim.drill:
-				shade=Color("#4dbca211")
-				edge=Color("#c0ffed7a")
+				shade=Color("#158e9d29")
+				edge=Color("#beffef8a")
 			if show_reach and u.hp>0 and sim.grid.in_range(center,p,reach):
 				shade=Color("#fcce7f48") if u.enemy else Color("#0ab0b63b")
 				edge=Color("#fff6ce99")
@@ -49,6 +51,13 @@ func _cells() -> void:
 				edge=PAPER if legal else DANGER
 			if ready or show_reach or p==game.hover_cell:
 				tile(p,shade,edge,2.5 if p==game.hover_cell else 1.0,0.493)
+	if ready and not sim.drill:
+		for x in 10:
+			var q:=Vector2i(x,5)
+			var a: Vector2=game.table.screen(q,Vector3(-.47,.04,-.485))
+			var z: Vector2=game.table.screen(q,Vector3(.47,.04,-.485))
+			draw_line(a,z,Color("#093c4f"),4.0,true)
+			draw_line(a,z,SKY if accessible else TEAL,2.4,true)
 	if coordinates or game.preview or game.show_all or game.drag_id or sim.drill:
 		for x in 10:
 			var pos: Vector2=game.table.screen(Vector2i(x,0),Vector3(0,0,-0.66))
@@ -108,6 +117,7 @@ func _alarms() -> void:
 					y=p.y+7
 				var edge:=x if x>p.x else x+94
 				draw_line(p+Vector2(31 if x>p.x else -31,0),Vector2(edge,y+14),Color("#ff8056"),2.5,true)
+				keep_clear.append(Rect2(x,y,94,28))
 				rect(x,y,94,28,Color("#471d18eb"))
 				rim(Rect2(x,y,94,28),DANGER)
 				tx(Grid.label(landing)+("  落点" if game.phase=="ready" else "  %.1f 秒"%((60-b.tick)*0.05)),x,y+19,14,PAPER,94,MID,1)
@@ -118,17 +128,41 @@ func _alarms() -> void:
 			var a := foot(u.id)+Vector2(0,-50)
 			var v := foot(u.target)+Vector2(0,-38)
 			var bpos := a.lerp(v,clampf(1-(u.due-game.sim_time)/3.0,0,1))
-			draw_line(bpos,bpos-a.direction_to(v)*27,PAPER,2.8,true)
-			draw_circle(bpos,3.5,GOLD)
+			var tail:=bpos-a.direction_to(v)*27
+			draw_line(bpos,tail,Color("#332118b0"),5,true)
+			draw_line(bpos,tail,PAPER,2.4,true)
+			draw_circle(bpos,4.5,GOLD)
+			draw_circle(bpos,2.7,PAPER)
 		if u.fortify>b.tick:
 			ring(foot(u.id),36,Color("#ffc569"),4.2)
 
 func ready_for_small_board() -> bool:
 	return game.table.framing=="prep"
 
+func _reserved(r: Rect2) -> bool:
+	for item in keep_clear:
+		if item.intersects(r):return true
+	for item in label_rects:
+		if item.intersects(r):return true
+	return false
+
+# Search near the model first, then fan out for a crowd at the edge of a rotated board.
+func _label_area(p: Vector2,w: float,h: float,limit: float) -> Rect2:
+	var origin:=Vector2(clampf(roundf(p.x-w*.5),11,1219-w),clampf(roundf(p.y-h+7),82,limit-h))
+	var r:=Rect2(origin,Vector2(w,h))
+	if not _reserved(r.grow(2)):return r
+	for i in range(1,13):
+		for col in range(-i,i+1):
+			var row:=i-absi(col)
+			for d in [-1,1]:
+				if row==0 and d==1:continue
+				r.position=origin+Vector2(col*(w+7),row*(h+5)*d)
+				if r.position.y<82 or r.end.y>limit or r.position.x<11 or r.end.x>1219:continue
+				if not _reserved(r.grow(2)):return r
+	return Rect2(origin,r.size)
+
 func _tags() -> void:
 	var b = game.sim
-	label_rects.clear()
 	var ready: bool=game.phase=="ready"
 	for u in b.units:
 		if u.hp<=0:
@@ -157,58 +191,57 @@ func _tags() -> void:
 			status="嘲讽"
 		if u.derived and not name_on:status=""
 		var label: String=status if status else u.title
-		var w:=maxf(64.0,label.length()*15+6) if name_on or status else 64.0
-		var h:=31.0 if name_on or status else 12.0
-		var r := Rect2(roundf(p.x-w/2),maxf(82,roundf(p.y-h+9)),w,h)
-		var initial:=r.position
-		var floor_y:=636 if ready else 772 if game.table.reviewing else 810
-		for j in 42:
-			var row:=ceili((j%7)*0.5)*(-1 if j%2 else 1)
-			var col:=ceili(floori(j/7.0)*0.5)*(-1 if floori(j/7.0)%2 else 1)
-			r.position=initial+Vector2(col*(w+3),row*(h+2))
-			if r.position.y<82 or r.end.y>floor_y or r.position.x<6 or r.end.x>1220:continue
-			var taken:=false
-			for other in label_rects:
-				if r.intersects(other):
-					taken=true
-					break
-			if not taken:break
-		if r.position.distance_to(initial)>25:
-			draw_line(r.get_center(),p+Vector2(0,10),Color(hp_color,0.76),1.5)
-		label_rects.append(r)
+		var named: bool=name_on or status!=""
+		var text_h:=_size_pt(15)
+		var w:=maxf(66,label.length()*text_h+13) if named else 60.0
+		var h:=text_h+20.0 if named else 14.0
+		var floor_y:=635 if ready else 770 if game.table.reviewing else 807
+		var r:=_label_area(p,w,h,floor_y)
 		var y:=r.end.y
-		draw_rect(r,Color("#09171bf0"))
+		if Vector2(r.get_center().x,y).distance_to(p)>26:
+			draw_line(r.get_center(),p+Vector2(0,9),Color("#06111dc9"),3,true)
+			draw_line(r.get_center(),p+Vector2(0,9),hp_color,1.4,true)
+		label_rects.append(r)
+		draw_rect(r,Color("#05121bf7"))
 		if game.selected==u.id:
-			rim(r,GOLD,1.4)
+			rim(r.grow(1),GOLD,1.6)
+		elif named:
+			rule(r.position.x,r.position.y,w,Color(hp_color,.85))
 		if u.enemy:
-			diamond(r.position.x+1,y-6,5,hp_color)
-		elif accessible:
-			draw_circle(Vector2(r.position.x+1,y-6),4,hp_color)
-		if name_on or status:
-			tx(label,r.position.x,r.position.y+16,14,GOLD if status else PAPER,w,MID,1)
-		meter(r.position.x+2,y-10,w-4,7,float(u.hp)/u.max_hp,hp_color)
+			diamond(r.position.x,y-7,6,hp_color)
+			diamond(r.position.x,y-7,2,DEEP)
+		else:
+			draw_circle(Vector2(r.position.x,y-7),4,hp_color,true,-1,true)
+		if named:
+			tx(label,r.position.x+2,y-16,15,GOLD if status else PAPER,w-4,MID,1)
+		var ratio: float=float(u.hp)/u.max_hp
+		meter(r.position.x+5,y-12,w-7,9,ratio,hp_color)
 		if u.cap:
-			rect(r.position.x+3,y-3,(w-6)*u.mp/u.cap,2,SKY)
+			rect(r.position.x+6,y-3,(w-9)*u.mp/u.cap,2,SKY)
 		if u.shield()>0:
-			rect(r.position.x+3,y-9,minf(1,float(u.shield())/u.max_hp)*(w-6),5,PAPER)
+			rect(r.position.x+6,y-11,minf(1,float(u.shield())/u.max_hp)*(w-9),3,PAPER)
 		if u.cmd=="C05":
-			emblem(Vector2(r.position.x-7,r.position.y+6),8,TEAL)
+			emblem(Vector2(r.position.x-4,r.position.y+7),8,TEAL)
 
 func _float_text(text: String,origin: Vector2,pt: int,c: Color) -> void:
 	overlay_hits.append([text,origin,pt,c])
 
-func _number(text: String, origin: Vector2, pt: int, c: Color) -> void:
-	if origin.y<110 or origin.y>770:return
-	# Find a clear lane alongside the target, including on a paused impact frame.
-	var w := strong.get_string_size(text,HORIZONTAL_ALIGNMENT_LEFT,-1,_size_pt(pt)).x+8.0
-	var p := origin
-	for shift in [0, 58, -58, 110, -110, 168, -168]:
-		p.x=origin.x+shift
-		var bounds:=Rect2(p.x-w*0.5,p.y-pt,w,pt+5)
-		if bounds.end.x<1226 and bounds.position.x>0 and not label_rects.any(func(r): return r.intersects(bounds)):
-			label_rects.append(bounds)
-			stroked(text,p,pt,c)
-			return
+func _number(text: String,origin: Vector2,pt: int,c: Color) -> void:
+	var w:=strong.get_string_size(text,HORIZONTAL_ALIGNMENT_LEFT,-1,_size_pt(pt)).x+9.
+	var h:=_size_pt(pt)+6.
+	for offset in [Vector2.ZERO,Vector2(0,-1),Vector2(-1,0),Vector2(1,0),Vector2(-1,-1),Vector2(1,-1)]:
+		var p: Vector2=origin+offset*Vector2(w,h)
+		var bounds:=Rect2(p.x-w*.5,p.y-h+3,w,h)
+		if bounds.position.y<83 or bounds.end.y>769 or bounds.end.x>1220 or bounds.position.x<6 or _reserved(bounds):continue
+		label_rects.append(bounds)
+		stroked(text,p,pt,c)
+		return
+
+func _callout(text: String,point: Vector2,hue:=GOLD) -> void:
+	var w:=strong.get_string_size(text,HORIZONTAL_ALIGNMENT_LEFT,-1,_size_pt(16)).x+24
+	var box:=_label_area(point,w,34.0,760)
+	callouts.append([box,text,hue])
+	keep_clear.append(box)
 
 func _effects() -> void:
 	var b = game.sim
@@ -251,21 +284,35 @@ func _effects() -> void:
 				var q:=p-Vector2(0,42)
 				var fraction:=age/5.0
 				if f.distance_to(q)>125 or e.skill in ["U03","U04"]:
-					draw_line(f,q,Color(color,0.86-fraction*0.8),2.8,true)
+					var head:=f.lerp(q,.34+.66*fraction)
+					draw_line(head,q,Color(color,.28*(1-fraction)),6,true)
+					draw_line(head,q,Color(color,.9-fraction*.8),2.2,true)
 				else:
-					draw_arc(q,24+age*3,-1.4+fraction*2.4,0.58+fraction*2.4,12,Color(color,1-fraction),4,true)
+					var direction:=q.direction_to(f).angle()
+					var angle:=direction-1.4+fraction*1.8
+					draw_arc(q,24+age*2,angle,angle+1.8,14,Color(color,.33*(1-fraction)),8,true)
+					draw_arc(q,24+age*2,angle,angle+1.8,14,Color(color,1-fraction),3,true)
 				for j in (2 if game.clock.speed>1 else 6):
 					var dir:=Vector2.RIGHT.rotated(j*TAU/6.0+age*0.06)
 					draw_line(q+dir*age*4,q+dir*(age*4+10),Color(color,1-fraction),2.4,true)
-			if show_numbers and (not game.checkpoint or e.skill=="stab"):
-				var number := "−"+str(e.amount)
-				_float_text(number,p-Vector2(0,54+age*2.6+offset*22),19 if e.skill=="attack" else 22,Color(color,minf(1.0,(15-age)*0.28)))
+			if show_numbers and (not game.checkpoint or e.skill=="stab") and (e.skill!="attack" or (offset==0 and age<11)):
+				var number := ("挡 " if e.absorbed and not e.lost else "−")+str(e.amount)
+				_float_text(number,p-Vector2(0,54+age*2.6+offset*22),17 if e.skill=="attack" else 21,Color(color,minf(1.0,(15-age)*0.28)))
 
 func draw_field() -> void:
 	overlay_hits.clear()
 	_cells()
-	if game.phase!="ready":_effects()
-	_alarms()
+	keep_clear.clear()
+	callouts.clear()
+	label_rects.clear()
+	if game.phase!="done":
+		if game.phase!="ready":_effects()
+		_alarms()
 	_tags()
+	for callout in callouts:
+		var r: Rect2=callout[0]
+		draw_rect(r,Color("#321b19f8"))
+		rim(r,callout[2],1.4)
+		tx(callout[1],r.position.x,r.end.y-10,16,PAPER,r.size.x,MID,1)
 	tag_count=label_rects.size()
 	for hit in overlay_hits:_number(hit[0],hit[1],hit[2],hit[3])

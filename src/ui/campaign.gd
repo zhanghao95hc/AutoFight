@@ -36,7 +36,7 @@ func _draw() -> void:
 			draw_field()
 			var data: Array=DB.encounter(game.review_entry.act,game.review_entry.node) if game.replay_only else journey.encounter()
 			var region: int=game.review_entry.act if game.replay_only else state.act
-			_banner(DB.TITLES[region-1]+"    /    "+data[0]+"   ·   "+DB.MAPS[data[1]],true)
+			_banner(DB.TITLES[region-1]+"  /  "+data[0]+"  ·  "+DB.MAPS[data[1]],true)
 			var compact: bool=get_window().size.x<1440 or ui_percent>=120
 			if game.phase=="ready":
 				if game.details_open and (not compact or game.drawer!="hint"):
@@ -103,12 +103,35 @@ func _save_prompt() -> void:
 		button("save_stay",754,548,175,58,"留在本页",1)
 		button("save_again",947,548,203,58,"重试保存",2)
 
+# A selected enemy's opening target must be legible across grass, river and a busy front line.
+func _aim(src: Vector2,dst: Vector2) -> void:
+	var tone:=Color("#ffc654") if accessible else Color("#ff654b")
+	var dir:=src.direction_to(dst)
+	var axis:=dir.orthogonal()
+	var start:=src+dir*14
+	var end:=dst-dir*12
+	ring(dst,28,Color("#3c1518"),5.)
+	ring(dst,28,tone,2.6)
+	if start.distance_to(end)<23:return
+	draw_line(start,end,Color("#441d21cb"),5.5,true)
+	draw_line(start,end,tone,2.5,true)
+	var pulse:=.5 if low_flash else fposmod(motion_time*.55,1.)
+	for ratio in [pulse,1.]:
+		var tip: Vector2=start.lerp(end,ratio)
+		var mark:=PackedVector2Array([tip-dir*10+axis*6,tip,tip-dir*10-axis*6])
+		draw_polyline(mark,Color("#4b141c"),5,true)
+		draw_polyline(mark,PAPER if ratio==pulse else tone,2.6,true)
+
 func _alarms() -> void:
 	super._alarms()
 	if game.page!="field":
 		return
 	var b=game.sim
-	if game.phase!="ready":_boss_impacts(b)
+	if game.phase!="ready":
+		_boss_impacts(b)
+		if game.warning_active:keep_clear.append(Rect2(381,80,468,49))
+		if b.hazards.bells or b.hazards.dragon or b.boss_id:
+			keep_clear.append(Rect2(23,93,346,150 if b.hazards.bells else 125))
 	if game.phase=="battle" and b.tick%20<6 and not game.profile.prefs.calm:
 		for cell in b.grid.tiles:
 			if b.grid.tiles[cell]=="rune":
@@ -140,19 +163,25 @@ func _alarms() -> void:
 			stroked("当前站位预测",game.table.screen(predicted[0])+Vector2(0,-14),15,GOLD)
 	for alarm in b.hazards.warnings(b):
 		for p in alarm[0]:
-			tile(p,Color("#ff490d77"),Color("#ffae67"),1.8)
+			var heat:=Color("#ffab39") if accessible else Color("#ff7c3a")
+			tile(p,Color(heat,.36),GOLD if accessible else Color("#ffbd7b"),2.)
 			if alarm[2]=="龙息":
 				var start: Vector2=game.table.screen(p)
 				var dir:=1 if p.y==b.hazards.breath_rows.max() else -1
 				for side in ([dir] if b.hazards.breath_rows.size()>1 else [-1,1]):
 					var delta: Vector2=game.table.screen(p,Vector3(0,0,0.44*side))-start
 					var span:=delta.normalized().orthogonal()*7
-					draw_polyline(PackedVector2Array([start+delta*0.72-span,start+delta,start+delta*0.72+span]),GOLD,2.2,true)
+					var teeth:=PackedVector2Array([start+delta-span*3,start+delta*.70-span*2,start+delta-span,start+delta*.70,start+delta+span,start+delta*.70+span*2,start+delta+span*3])
+					draw_polyline(teeth,Color("#672424"),4,true)
+					draw_polyline(teeth,GOLD,2.,true)
+					var arrowhead:=PackedVector2Array([start+delta*.13-span,start+delta*.59,start+delta*.13+span])
+					draw_polyline(arrowhead,Color("#62261c"),5,true)
+					draw_polyline(arrowhead,PAPER,2.6,true)
 		if alarm[0] and alarm[2]!="龙息":
-			stroked("%s   %.1f 秒"%[alarm[2],maxi(0,alarm[1]-b.tick)/20.0],game.table.screen(alarm[0][floori(alarm[0].size()/2.0)])+Vector2(0,-26),18,PAPER)
+			_callout("%s   %.1f 秒"%[alarm[2],maxi(0,alarm[1]-b.tick)/20.0],game.table.screen(alarm[0][floori(alarm[0].size()/2.0)])+Vector2(0,9))
 	for bell in b.hazards.bells:
 		if bell.stopped:
-			stroked("停钟  %.2f"%((bell.stopped-b.tick)/20.0),game.table.screen(bell.pos),18,GOLD)
+			_callout("停钟  %.2f"%((bell.stopped-b.tick)/20.0),game.table.screen(bell.pos),TEAL)
 	if b.boss_id and b.alive(b.boss_id) and (game.selected==b.boss_id or game.preview):
 		for y in 3:
 			for x in 10:
@@ -163,7 +192,7 @@ func _alarms() -> void:
 			for x in [4,5]:
 				tile(Vector2i(x,y),Color("#ea3a0ca1" if impact else "#e5391022"),DANGER,2.0)
 		if impact:
-			stroked("砸地   %.1f 秒"%((b.smash_due-b.tick)/20.0),game.table.screen(Grid.cell("E5"))+Vector2(40,-20),21,PAPER)
+			_callout("砸地   %.1f 秒"%((b.smash_due-b.tick)/20.0),game.table.screen(Grid.cell("E5"))+Vector2(40,8))
 	for u in b.units:
 		if u.hp>0 and u.code=="E05" and (u.act=="E05" or game.phase=="ready"):
 			var mark: Vector2i=u.mark if u.act=="E05" else b._dense(u,20)
@@ -172,11 +201,11 @@ func _alarms() -> void:
 			for y in range(maxi(0,mark.y-1),mini(8,mark.y+2)):
 				for x in range(maxi(0,mark.x-1),mini(10,mark.x+2)):
 					tile(Vector2i(x,y),Color("#ff92442a" if game.phase=="ready" else "#fb52117a"),Color("#ffa047"),2)
-			stroked("火祭",game.table.screen(mark)+Vector2(0,25),16,GOLD)
+			_callout("火祭",game.table.screen(mark)+Vector2(0,25))
 		if game.details_open and u.id==game.selected and game.phase=="ready" and u.enemy and not game.preview:
 			var focus: int=game.plans[u.id].get("focus",0)
 			if focus and u.code not in ["E04","E05"]:
-				arrow(foot(u.id),foot(focus),DANGER,true)
+				_aim(foot(u.id),foot(focus))
 		if u.act=="E07" and b.alive(u.target):
 			arrow(foot(u.id),foot(u.target),Color("#a1ffc0"),true)
 		if u.act=="E06":
@@ -199,31 +228,33 @@ func _alarms() -> void:
 			ring(game.table.screen(e.cell),20+age*8.0,Color(GOLD,1-age/13.0),6)
 
 func _prepare_panel() -> void:
-	rect(1226,74,374,826,Color("#0e1d23fc"))
+	wash(Rect2(1226,74,374,826),Color("#122a39"),DEEP)
 	rect(1226,74,1,826,GILT)
 	var spec: Dictionary=journey.find(game.inspect_id)
 	var u=game.sim.unit(game.inspect_id)
 	var code: String=spec.code if spec else u.code
 	var stats: Array=Roster.STATS[code]
 	var color:=TEAL if spec else DANGER
-	insignia(code+(spec.branch if spec else ""),Vector2(X+24,127),26,color)
-	tx(DB.title(spec) if spec else u.title,X+63,135,26,PAPER,-1,MID,1)
+	wash(Rect2(1227,74,373,126),Color(color,.13),Color(color,0),true)
+	insignia(code+(spec.branch if spec else ""),Vector2(X+24,127),29,color)
+	tx(DB.title(spec) if spec else u.title,X+66,135,26,PAPER,188,HORIZONTAL_ALIGNMENT_LEFT,1)
 	tx(["","一星","二星","三星"][spec.star] if spec else ("精英" if u.elite else "敌军" if u.enemy else "镜像" if u.is_copy else "召唤"),X,134,17,GOLD,W,END)
 	var cell: String=Grid.label(u.pos) if u else "待命"
-	tx((DB.ROLES[code] if spec else "敌军情报" if u.enemy else "双生之镜")+"    /    "+cell,X,176,16,color)
+	tx((DB.ROLES[code] if spec else "敌军情报" if u.enemy else "双生之镜")+"    /    "+cell,X,176,16,color,207)
 	if spec:
 		button("bag",X+211,149,108,38,"装备  %d/2"%spec.gear.size(),0,15)
 	rule(X,201,W)
 	var row: Array=[u.max_hp,u.atk,u.armor,game.sim.grid.radius(u.pos,u.reach)] if u else [stats[1],stats[2],stats[3],stats[5]]
 	for i in 4:
-		tx(["生命","攻击","护甲","射程"][i],X+81*i,232,15,DIM,74,MID)
+		if i>0:rect(X-3+i*81,219,1,43,RULE)
+		tx(["生命","攻击","护甲","射程"][i],X+81*i,232,16,DIM,74,MID)
 		tx(str(row[i]),X+81*i,262,22,GOLD if i==3 and u and row[i]>u.reach else PAPER,74,MID,1)
 	tx(stats[8],X,303,20,GOLD,-1,MID,1)
 	if spec and code in ["U02","U03","U04","U07","U08","U09","U10"]:
 		button("hold",X+164,277,155,35,"蓄势 · 等多目标" if spec.hold else "满蓝施法",1 if spec.hold else 3,15)
-	wrap_text(stats[9].replace("，嘲讽","，\n嘲讽"),X,337,W,16,PAPER,23)
+	wrap_text(stats[9],X,334,W,16,PAPER,22,2)
 	if spec and spec.branch:
-		wrap_text(DB.STARS[code] if spec.star==3 else DB.PATHS[code][int(spec.branch=="B")][1],X,386,W,15,TEAL,21)
+		wrap_text(DB.STARS[code] if spec.star==3 else DB.PATHS[code][int(spec.branch=="B")][1],X,384,W,15,TEAL,21,2)
 	elif spec:
 		tx("同名一星    %d / 3"%journey.copies(code).size(),X,400,16,DIM)
 	rule(X,421,W)
@@ -244,7 +275,7 @@ func _prepare_panel() -> void:
 				button("mirror",X+164,675,154,37,"优先复制",1 if state.mirror==spec.id else 3,15)
 	else:
 		tx("战场情报",X,465,21,GOLD)
-		wrap_text(journey.encounter()[6],X,507,W,18,PAPER,30)
+		wrap_text(journey.encounter()[6],X,507,W,18,PAPER,30,4)
 		var focus: int=game.plans.get(u.id,{}).get("focus",0)
 		if focus:
 			tx("初动目标    "+game.sim.unit(focus).title,X,630,17,DANGER)
@@ -289,7 +320,7 @@ func _order_buttons(u: Dictionary) -> void:
 		button("cmd:"+cmd,X+i%4*82,470+floori(i/4.0)*46,72,37,Roster.COMMANDS[cmd],1 if u.cmd==cmd else 0,16)
 	var hit:=action_at(game.cursor)
 	var key: String=hit.split(":")[1] if hit.begins_with("cmd:") else u.cmd
-	wrap_text(DB.ORDERS[key],X,587,W,16,DIM,22)
+	wrap_text(DB.ORDERS[key],X,585,W,16,DIM,22,2)
 
 func _market() -> void:
 	rect(0,641,1226,259,Color("#0c1a20fc"))
@@ -316,22 +347,28 @@ func _market() -> void:
 			tx("已招募",x,810,16,DULL,178,MID)
 			continue
 		var count: int=journey.copies(id).size()
-		var hot:=r.has_point(game.cursor)
-		buttons["buy:"+str(i)]=r
-		draw_rect(r,Color("#2e453f") if hot else Color("#1a3037"))
-		rim(r,PAPER if hot else GILT if count else RULE)
-		rect(x,731,178,3,GOLD if count else DULL)
-		insignia(id,Vector2(x+25,766),18,TEAL if not count else GOLD)
-		tx(DB.name_of(id),x+47,774,18,PAPER,111,HORIZONTAL_ALIGNMENT_LEFT,1)
-		tx("3 金",x+112,807,16,GOLD if state.gold>=3 else DANGER,50,END)
-		tx(DB.ROLES[id],x+16,807,16,DIM,92)
-		rule(x+17,825,144)
+		var action:="buy:"+str(i)
+		var hot: bool=r.has_point(game.cursor)
+		buttons[action]=r
+		var accent:=TEAL if count>=2 else GOLD if count else Color("#75a8bc")
+		var shade:=Color("#2b4549") if count else Color("#1a3444")
+		var glow:=focus(action)
+		wash(r,shade.lightened(.09*glow),Color("#11232d"))
+		rim(r,PAPER if hot else accent if count else RULE,1.8 if hot else 1.)
+		rect(x,731,178,3,accent)
+		miniature(id,Vector2(x+43,781),33+glow*2,accent)
+		tx(DB.name_of(id),x+85,773,19,PAPER,85,HORIZONTAL_ALIGNMENT_LEFT,1)
+		coin(Vector2(x+96,799),9,GOLD if state.gold>=3 else DANGER)
+		tx("3 金",x+112,805,17,GOLD if state.gold>=3 else DANGER,56,HORIZONTAL_ALIGNMENT_LEFT,1)
+		tx(DB.ROLES[id],x+10,836,16,DIM,156,MID)
+		rule(x+9,845,160,Color(accent,.5))
 		if count:
-			tx("可进阶" if count>=2 else "已持有",x+16,857,15,TEAL if count>=2 else GOLD)
+			tx("可进阶" if count>=2 else "已持有",x+13,868,16,accent,85)
 			for j in 3:
-				diamond(x+120+j*18,851,5,GOLD if count>j else DULL)
+				diamond(x+116+j*21,861,6,accent if count>j else DULL)
+				if count<=j:diamond(x+116+j*21,861,3,NIGHT)
 		else:
-			tx(Roster.STATS[id][8],x+16,857,15,TEAL)
+			tx(Roster.STATS[id][8],x+8,868,16,TEAL,162,MID)
 	button("roll",976,731,220,48,"免费刷新" if state.free else "刷新    2 金",0,18)
 	button("lock",976,789,220,46,"已锁店   ·   解锁" if state.locked else "锁店至下一战",1 if state.locked else 0)
 	tx("招募悬赏   "+(DB.name_of(state.bounty) if state.bounty else "无"),976,864,16,GOLD,220,MID)
@@ -429,13 +466,16 @@ func _inventory() -> void:
 		var item: Array=DB.ITEMS[state.bag[int(hit.split(":")[1])]]
 		panel_box(762,324,437,108)
 		tx("拖动装备至团员，或点装备再点人",783,362,17,GOLD)
-		tx(item[1],783,403,16,PAPER)
+		tx(item[1],783,403,16,PAPER,394)
 	elif game.hover_cell!=Grid.NONE:
 		var p: Vector2i=game.hover_cell
 		var ground: String=game.sim.grid.at(p)
 		var tip: String={"hill":"远程射程 +1","river":"步行时间加倍","meadow":"开场隐蔽","wall":"阻挡射线","barrel":"遇火连爆","rune":"每秒 +4 法力"}.get(ground,"")
 		rect(19,586,242,40,Color("#08181eee"))
-		tx(Grid.label(p)+"   "+Grid.NAMES[ground]+"  "+tip,33,612,16,PAPER)
+		tx(Grid.label(p)+"   "+Grid.NAMES[ground]+"  "+tip,33,612,16,PAPER,220)
+
+func _battle_badge(u,p: Vector2,c: Color) -> void:
+	insignia(u.code+u.branch,p,30,c)
 
 func _in_battle() -> void:
 	_side()
@@ -452,7 +492,7 @@ func _in_battle() -> void:
 				foes+=1
 			else:
 				allies+=1
-	tx("存活 %s 对 %s"%[allies,foes],599,44,15,DIM,119,END)
+	tx("存活 %s 对 %s"%[allies,foes],598,44,15,DIM,106,MID)
 	if not done:
 		if not game.warning_active:_prompts()
 		_boss_status()
@@ -551,7 +591,7 @@ func _battle_strip() -> void:
 	var b=game.sim
 	panel_box(255,736,948,68,Color("#09191ff5"))
 	tx("战斗时间轴",276,766,16,GOLD)
-	tx("秒",370,790,13,DIM)
+	tx("秒",370,790,14,DIM)
 	var seen_loss:=false
 	var points: Array=[]
 	for e in b.events:
@@ -564,25 +604,56 @@ func _battle_strip() -> void:
 			points.append([e.tick,"预警",GOLD])
 	if points.is_empty():points.append([0,"开场",TEAL])
 	points.append([maxi(0,b.tick-100),"末段",SKY])
-	meter(409,757,765,5,1,TEAL)
+	meter(409,755,765,7,1,TEAL)
 	for i in points.size():
 		var d: Array=points[i]
 		diamond(409+765.0*d[0]/maxi(1,b.tick),760,7,d[2])
-		button("cue:"+str(d[0])+"-"+str(i),409+190*i,768,176,30,"%s   %.2f"%[d[1],d[0]*.05],3,14)
-	tx("%.2f"%(b.tick*.05),1067,791,14,DIM,108,END)
+		button("cue:"+str(d[0])+"-"+str(i),409+190*i,768,176,30,"%s   %.2f"%[d[1],d[0]*.05],3,15)
+		rect(410+190*i,769,3,28,d[2])
+	if points.size()<=3:tx("%.2f"%(b.tick*.05),1067,791,15,DIM,108,END)
 
 func _review_bar() -> void:
 	var b=game.sim
-	rect(0,776,1600,124,DEEP)
-	rule(0,776,1600,GOLD)
-	var attempt: int=game.review_entry.get("opening",{}).get("attempt",0)
-	tx("回看"+("  ·  第 %d 次"%attempt if attempt else ""),27,822,18,GOLD)
+	wash(Rect2(0,776,1600,124),Color("#142d38"),DEEP)
+	rule(0,776,1600,GILT)
+	var entry: Dictionary=game.review_entry
+	var attempt: int=entry.get("opening",{}).get("attempt",0)
+	var duration: int=maxi(1,entry.tick)
 	var at: int=game.tape.cursor if game.dragging_time else b.tick
-	tx("%.2f / %.2f 秒"%[at/20.0,game.review_entry.tick/20.0],27,855,17,DIM)
-	if game.clock.paused:tx("第 %d 步"%at,27,882,14,TEAL)
+	tx("回看"+("  ·  第 %d 次"%attempt if attempt else ""),27,813,18,GOLD,185)
+	tx("%.2f / %.2f 秒"%[at/20.0,entry.tick/20.0],27,847,18,PAPER,185)
+	if game.clock.paused:tx("第 %d 步"%at,27,877,15,TEAL,185)
+	for split in [220,943,1244]:rect(split,796,1,83,RULE)
+	# Same 640-unit scrubber as Expedition, with landmarks from the recorded run.
 	buttons.timeline=Rect2(236,786,640,40)
-	meter(236,803,640,9,at/float(maxi(1,game.review_entry.tick)),TEAL)
-	diamond(236+640*at/float(maxi(1,game.review_entry.tick)),807,7,GOLD)
+	var track:=buttons.timeline as Rect2
+	var ratio:=at/float(duration)
+	var fill_x:=track.position.x+track.size.x*ratio
+	rect(236,802,640,9,Color("#405968"))
+	rect(236,802,640*ratio,9,TEAL if not accessible else SKY)
+	for time in range(100,duration,100):
+		rect(236+640.*time/duration,798,1,17,Color(PAPER,.39))
+	for time in entry.get("alerts",[]):
+		var x: float=236+640.*time/duration
+		diamond(x,806,7,DEEP)
+		diamond(x,806,5,GOLD)
+	if game.review_loss>=0:
+		var x: float=236+640.*game.review_loss/duration
+		rect(x-2,792,4,27,DANGER)
+		diamond(x,792,6,DANGER)
+	draw_circle(Vector2(fill_x,806),9,DEEP,true,-1,true)
+	draw_circle(Vector2(fill_x,806),6,PAPER,true,-1,true)
+	if track.has_point(game.cursor):
+		var at_cursor: int=roundi((game.cursor.x-236)*duration/640.)
+		var x: float=clampf(game.cursor.x,311,818)
+		var caption:="%.2f 秒"%(at_cursor/20.)
+		for time in entry.get("alerts",[]):
+			if absf(time-at_cursor)<duration*.014:caption="预警  %.2f 秒"%(time*.05)
+		if game.review_loss>=0 and absf(game.review_loss-at_cursor)<duration*.014:
+			caption="减员  %.2f 秒"%(game.review_loss*.05)
+		rect(x-78,739,156,35,DEEP)
+		tx(caption,x-76,763,16,GOLD,152,MID,1)
+		rect(game.cursor.x,791,2,30,GOLD)
 	button("seek:0",236,832,100,43,"开场",0,16)
 	button("jump_loss",344,832,161,43,"减员前 3 秒",0,16,game.review_loss>=0)
 	button("boss_jump",512,832,146,43,"首领预警",0,16,game.review_entry.node=="B" and game.review_entry.tick>=80)
@@ -606,14 +677,24 @@ func _summary() -> void:
 		if e.key=="hit" and not b.unit(e.dst).enemy and not b.unit(e.dst).derived:
 			stats[e.dst]=stats.get(e.dst,0)+e.lost
 	var most: int=stats.values().max() if stats else 0
-	panel_box(30,106,412,365)
-	tx("战斗胜利" if won else "撤退" if state.last.yielded else "战斗失利",55,162,34,GOLD if won else DANGER,-1,HORIZONTAL_ALIGNMENT_LEFT,2)
-	tx("%.2f 秒"%(b.tick/20.0),290,160,18,DIM,122,END)
-	tx("烽火台就在眼前" if won and state.act==3 and state.node=="B" else "获得 %d 金    含利息 %d 金"%[state.last.coins,state.income] if won else "失去 1 火种    剩余 %d 颗"%state.fire,56,206,19,TEAL if won else DANGER)
+	panel_box(30,106,412,365,Color("#0b1d29f7"))
+	var hue:=GOLD if won else DANGER
+	var banner:=Rect2(31,107,410,123)
+	landscape(journey.encounter()[1],banner)
+	wash(banner,Color(DEEP,.65),Color(NIGHT,.96))
+	rect(30,106,5,124,hue)
+	tx("战斗胜利" if won else "撤退" if state.last.yielded else "战斗失利",55,162,34,hue,222,HORIZONTAL_ALIGNMENT_LEFT,2)
+	tx("%.2f 秒"%(b.tick/20.0),281,160,18,PAPER,134,END)
+	tx("烽火台就在眼前" if won and state.act==3 and state.node=="B" else "获得 %d 金    含利息 %d 金"%[state.last.coins,state.income] if won else "失去 1 火种    剩余 %d 颗"%state.fire,56,206,19,TEAL if won else DANGER,356)
 	rule(55,231,360)
-	tx(first if first else "我方团员全员生还",55,270,17,PAPER,359)
+	diamond(60,255,5,DANGER if first else TEAL)
+	tx(first if first else "我方团员全员生还",78,262,17,PAPER,338)
 	if most:
-		tx("承伤最多    "+b.unit(stats.find_key(most)).title+"   %s"%most,55,311,17,PAPER,355)
+		var tank=b.unit(stats.find_key(most))
+		insignia(tank.code+tank.branch,Vector2(69,296),19,TEAL)
+		tx("承伤最多    "+tank.title,100,303,17,DIM,219)
+		tx(str(most),317,303,19,PAPER,97,END,1)
+	rule(54,324,362)
 	var impact: String=journey.encounter()[6]
 	if b.boss_id:
 		impact="石像正面甲板共抵消 %d 点伤害。突袭可绕到侧后方。"%b.front_loss
@@ -653,9 +734,9 @@ func _summary() -> void:
 				"ember":"战斗拖入残火。换上输出手，优先处理治疗者。"
 			}.get(fatal.skill,journey.encounter()[6])
 			impact="致命一击    "+fatal.msg+"。"+counter
-	wrap_text(impact,55,360,353,17,DIM,26)
-	if not won and state.fire>0:
-		tx("保留商店和队伍，可免费改阵",55,444,16,GOLD)
+	var retry: bool=not won and state.fire>0
+	tx("战术观察" if not retry else "改阵建议   ·   保留商店和队伍，免费改阵",55,353,16,GOLD,360)
+	wrap_text(impact,55,384,360,17,PAPER,24,4)
 
 func _modal() -> void:
 	match game.overlay:
@@ -762,24 +843,38 @@ func _equipment() -> void:
 	_window("整备 · "+DB.title(u),"点已装备物品卸下。槽位已满时，先选择行囊物品，再点要替换的装备。")
 	for i in 2:
 		var x:=289+517*i
-		panel_box(x,266,502,139,STORM)
 		if u.gear.size()<=i:
-			tx("空槽   "+str(i+1),x,340,19,DIM,502,MID)
+			var box:=Rect2(x,266,502,139)
+			wash(box,Color("#112a35"),DEEP)
+			rim(box,RULE)
+			var p:=Vector2(x+72,335)
+			cartouche(p,35,DULL)
+			draw_line(p+Vector2(0,-12),p+Vector2(0,12),DULL,3)
+			draw_line(p+Vector2(-12,0),p+Vector2(12,0),DULL,3)
+			tx("装备槽 0%d"%(i+1),x+134,326,22,PAPER,330,HORIZONTAL_ALIGNMENT_LEFT,1)
+			tx("从下方行囊选择装备" if state.bag else "尚无可穿戴的装备",x+134,363,17,DIM,339)
 			continue
+		panel_box(x,266,502,139,STORM)
+		rect(x,266,4,139,TEAL)
 		var info: Array=DB.ITEMS[u.gear[i]]
 		insignia(u.gear[i],Vector2(x+47,310),22,TEAL)
 		tx(info[0],x+86,318,23,GOLD,243)
-		wrap_text(info[1],x+22,357,457,16,PAPER,22)
+		wrap_text(info[1],x+22,357,457,16,PAPER,22,2)
 		button("gear:"+str(i),x+344,284,136,45,"卸下" if game.gear_idx<0 else "替换",0 if game.gear_idx<0 else 1)
 	tx("行囊   ·   "+str(state.bag.size()),289,455,19,TEAL)
 	_arrows(state.bag.size(),5,424)
 	for i in range(game.page_offset*5,mini(state.bag.size(),game.page_offset*5+5)):
 		var id: String=state.bag[i]
 		var y: int=510+(i%5)*63
-		insignia(id,Vector2(311,y-7),20,GOLD)
-		tx(DB.name_of(id),344,y,19,PAPER,176)
-		wrap_text(DB.ITEMS[id][1],528,y-7,567,16,DIM,22)
-		button("wear:"+str(i),1114,y-30,195,44,"已穿戴" if id in u.gear else "穿戴",1 if game.gear_idx==i else 0,17,id not in u.gear)
+		var selected: bool=game.gear_idx==i
+		var equipped: bool=id in u.gear
+		var active: bool=selected or focus("wear:"+str(i))>0
+		wash(Rect2(287,y-36,1026,57),Color("#20505a") if active else Color("#1e3845"),Color("#0e2029"),true)
+		if selected:rect(287,y-36,4,57,TEAL)
+		insignia(id,Vector2(321,y-7),24,GOLD)
+		tx(DB.name_of(id),360,y,19,PAPER,158)
+		wrap_text(DB.ITEMS[id][1],528,y-6,562,16,DIM,22,2)
+		button("wear:"+str(i),1114,y-30,195,44,"已穿戴" if equipped else ("选择替换槽" if selected else "替换装备") if u.gear.size()>=2 else "穿戴",1 if selected or u.gear.size()<2 else 0,17,not equipped)
 
 func _paths() -> void:
 	var u: Dictionary=journey.find(game.pending.id)
@@ -976,9 +1071,13 @@ func _camera_pad() -> void:
 					due=u.due
 					break
 		var interval: String="   %.2f 秒"%((due-game.sim.tick)*.05) if due else ""
-		rect(402,82,406,35,Color("#401916ef"))
-		diamond(423,99,7,GOLD)
-		tx(mark+interval+("    ·    暂停" if game.clock.paused else "    ·    降至 1×" if game.slow_active else ""),436,106,17,PAPER,354,MID,1)
+		var signal_color:=Color("#ffb548") if accessible else Color("#ff905d")
+		var strip:=Rect2(389,84,450,41)
+		wash(strip,Color("#7f271b"),Color("#341b1de8"),true)
+		rim(strip,signal_color)
+		diamond(416,104,14,signal_color)
+		tx("!",405,112,18,DEEP,22,MID,1)
+		tx(mark+interval+("    ·    暂停" if game.clock.paused else "    ·    降至 1×" if game.slow_active else ""),440,111,18,PAPER,383,MID,1)
 
 func _boss_impacts(b) -> void:
 	var h=b.hazards

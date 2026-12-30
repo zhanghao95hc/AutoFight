@@ -5,8 +5,8 @@ const Grid = preload("res://src/core/grid.gd")
 const PINES = ["#123a39","#195049","#255c4a","#366944"]
 const WOOD = ["#915638","#ac7044","#b37b52","#95603e","#774431"]
 const ROCK = ["#595e5b","#737265","#7d817a","#4d5859"]
-const SOD = ["#888f50","#929957","#949756","#878f52","#93995a"]
-const EARTH = ["#b19866","#bba571","#bd9e69","#ad9260"]
+const SOD = ["#6f894d","#7c9852","#799354","#698651","#849754"]
+const EARTH = ["#b19162","#bd9d6d","#b59264","#aa8a57"]
 var rng := RandomNumberGenerator.new()
 var forms := Forms.new()
 var glints: Node3D
@@ -59,6 +59,9 @@ func _bridge() -> void:
 			forms.post(p,Vector3(0.135,0.67,0.135),Color("#603e2c"))
 			forms.post(p+Vector3.UP*0.25,Vector3(0.148,0.085,0.148),Color("#c09b5b"))
 			forms.post(p+Vector3.UP*0.34,Vector3(0.12,0.025,0.12),Color("#aa7342"))
+			if j!=0:
+				forms.post(p+Vector3.UP*.40,Vector3(.12,.115,.12),Color("#ffcb59"))
+				forms.point(p+Vector3.UP*.50,Vector3(.23,.13,.23),Color("#744329"))
 			if j<1:
 				var mid := p+Vector3(0,0.09,0.455)
 				forms.rod(p+Vector3.UP*0.22,mid,0.035,Color("#d5ae6f"))
@@ -72,13 +75,13 @@ func _bridge() -> void:
 			forms.box(Vector3(_r(-0.68,0.68),0.042,z+_r(-0.05,0.05)),Vector3(_r(0.08,0.40),0.003,0.008),Color("#72482f"))
 
 func _water() -> void:
-	forms.box(Vector3(0,-0.26,0),Vector3(66,0.34,2.02),Color("#175379"))
+	forms.box(Vector3(0,-0.26,0),Vector3(66,0.34,2.02),Color("#12687a"))
 	var ripples := Forms.new()
 	for i in 450:
 		var p := Vector3(_r(-10,10),-0.077,_r(-0.98,0.98))
 		if absf(p.x)<1.18:
 			continue
-		var color := _pick(["#44869e","#3878a3","#1c4d68","#6c9ab4"])
+		var color := _pick(["#44a5ae","#32959f","#1a536b","#92d3cf"])
 		if absf(p.z)>0.80:
 			color = _pick(["#86bbab","#afcfac","#469b84"])
 		ripples.box(p,Vector3(_r(0.05,0.34),0.004,_r(0.008,0.037)),color)
@@ -136,16 +139,24 @@ func _tile(cell: Vector2i, grid: Grid) -> void:
 		drum.point(Vector3(0.13,0.91,0),Vector3(0.13,0.31,0.16),Color("#ffb431"))
 		drum.bake(node)
 	if t=="hill":
-		c = Color("#cfaf77")
+		c = Color("#b5925a")
+		# Inlaid corners and dark underlay keep the raised chevrons readable in sunlight.
+		for d in [-1,1]:
+			for e in [-1,1]:
+				var edge:=p+Vector3(d*.44,.012,e*.44)
+				forms.box(edge-Vector3(d*.10,0,0),Vector3(.25,.013,.048),Color("#f7d387"))
+				forms.box(edge-Vector3(0,0,e*.10),Vector3(.048,.013,.25),Color("#f7d387"))
 		forms.box(p-Vector3.UP*0.24,Vector3(0.985,0.39,0.985),Color("#776751"))
 		for i in [-1,0,1]:
 			forms.box(p+Vector3(i*0.32,-0.12,0.478),Vector3(0.306,0.19,0.065),_pick(ROCK))
 		for i in [0,1]:
 			for side in [-1,1]:
-				forms.box(p+Vector3(0.09*side,0.009,0.26-i*0.115),Vector3(0.24,0.012,0.033),Color("#fff1a2"),Vector3(0,-31*side,0))
+				var chevron:=p+Vector3(.12*side,.012,.10-i*.18)
+				forms.box(chevron,Vector3(.34,.014,.102),Color("#664320"),Vector3(0,-31*side,0))
+				forms.box(chevron+Vector3.UP*.013,Vector3(.30,.014,.052),Color("#fff3ac"),Vector3(0,-31*side,0))
 	else:
 		forms.box(p-Vector3.UP*0.28,Vector3(0.993,0.47,0.993),Color("#6e5940"))
-	forms.box(p-Vector3.UP*0.05,Vector3(0.988,0.10,0.988),c)
+	forms.box(p-Vector3.UP*0.05,Vector3(0.977,0.10,0.977),c)
 	for i in 18:
 		var at := p + Vector3(_r(-0.42,0.42),0.002,_r(-0.43,0.43))
 		var mult := _r(0.90,1.09)

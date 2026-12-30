@@ -19,6 +19,8 @@ var margin:=Vector2.ZERO
 var reveal:=0.0
 var pan := Vector2.ZERO
 var ambient := 0.0
+var sun:=DirectionalLight3D.new()
+var fill:=DirectionalLight3D.new()
 var last_event := 0
 var active_map := ""
 var lift := 0.0
@@ -42,7 +44,6 @@ func _ready() -> void:
 	env.ssao_detail=0.7
 	world.environment=env
 	add_child(world)
-	var sun := DirectionalLight3D.new()
 	sun.rotation_degrees=Vector3(-46,-56,0)
 	sun.light_energy=1.40
 	sun.light_color=Color("#ffe2be")
@@ -53,7 +54,6 @@ func _ready() -> void:
 	sun.shadow_normal_bias=0.38
 	sun.shadow_blur=1.2
 	add_child(sun)
-	var fill := DirectionalLight3D.new()
 	fill.rotation_degrees=Vector3(-24,137,0)
 	fill.light_energy=0.33
 	fill.light_color=Color("#cadfff")
@@ -122,6 +122,20 @@ func reset_camera() -> void:
 	zoom=1.0
 	align_camera()
 
+# Light direction stays fixed so a turn of the camera never reverses a terrain cue.
+func _light_region(id: String) -> void:
+	var colors: Array={
+		"M01":["#ffe8ca","#b8e3ff",1.19,.34],
+		"M02":["#ffdcad","#a7e4ff",1.25,.39],
+		"M03":["#bedbff","#77d9ff",1.10,.49],
+		"M04":["#ffc590","#b1dbff",1.26,.41],
+		"M05":["#ffcab3","#ff9659",1.17,.47]
+	}.get(id,["#ffe2be","#cadfff",1.40,.33])
+	sun.light_color=Color(colors[0])
+	fill.light_color=Color(colors[1])
+	sun.light_energy=colors[2]
+	fill.light_energy=colors[3]
+
 func attach(sim) -> void:
 	grid = sim.grid
 	battle = sim
@@ -131,6 +145,7 @@ func attach(sim) -> void:
 		if land:
 			land.free()
 		active_map=layout
+		_light_region(grid.map_id)
 		land=Landscape.new()
 		add_child(land)
 		land.build(grid)

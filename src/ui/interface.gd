@@ -60,12 +60,15 @@ func _header() -> void:
 	tx("敌军",1267,45,17,DIM)
 	button("help",1455,20,116,39,"操作说明",3,16)
 
+func _battle_badge(_u,p: Vector2,c: Color) -> void:
+	emblem(p,26,c)
+
 func _side() -> void:
 	var b = game.sim
 	var u = b.unit(game.selected)
 	var ready: bool=game.phase=="ready"
-	rect(1226,79,374,735,Color("#0e1d23fc"))
-	rect(1226,79,1,735,Color("#8c774e"))
+	wash(Rect2(1226,74,374,740),Color("#112935"),DEEP)
+	rect(1226,74,1,740,Color("#8c774e"))
 	var header := "战术部署" if ready else ("战斗结束" if game.phase=="done" else "交战中")
 	if game.clock.paused:
 		header="对照结果" if game.checkpoint else "已暂停"
@@ -77,19 +80,20 @@ func _side() -> void:
 	tx("剩余  %02d:%02d"%[int(ceil(seconds)/60.0),ceili(seconds)%60],X,123,18,DANGER if seconds<=20 else DIM,W,END)
 	rule(X,145,W)
 	var color := DANGER if u.enemy else TEAL
-	emblem(Vector2(X+27,193),26,color)
-	tx(u.title,X+70,194,27,PAPER,-1,HORIZONTAL_ALIGNMENT_LEFT,1)
-	tx(("敌军" if u.enemy else "我方")+"  ·  "+u.code,X+70,219,15,color)
-	tx(Grid.label(u.pos)+"   "+Grid.NAMES[b.grid.at(u.pos)],X,197,18,DIM,W,END)
+	wash(Rect2(1227,146,373,88),Color(color,.13),Color(color,0),true)
+	_battle_badge(u,Vector2(X+27,191),color)
+	tx(u.title,X+70,194,26,PAPER,173,HORIZONTAL_ALIGNMENT_LEFT,1)
+	tx(("敌军" if u.enemy else "我方")+"  ·  "+u.code,X+70,221,15,color,136)
+	tx(Grid.label(u.pos)+"   "+Grid.NAMES[b.grid.at(u.pos)],X+201,221,16,DIM,117,END)
 	var s: int=u.shield()
 	tx("生命",X,257,16,DIM)
-	tx("%d / %d"%[u.hp,u.max_hp],X+56,257,18,PAPER)
+	tx("%d / %d"%[u.hp,u.max_hp],X+53,257,18,PAPER,155 if s else 262)
 	if s:
-		tx("护盾 +%d"%s,X,257,16,GOLD,W,END)
-	meter(X,267,W,9,float(u.hp)/u.max_hp,color)
+		tx("护盾 +%d"%s,X+208,257,16,GOLD,110,END)
+	meter(X,266,W,12,float(u.hp)/u.max_hp,color)
 	if u.cap:
 		tx("法力",X,304,16,DIM)
-		tx("%d / %d"%[u.mp,u.cap],X+56,304,17,SKY)
+		tx("%d / %d"%[u.mp,u.cap],X+53,304,17,SKY,94)
 		meter(X+150,294,168,8,float(u.mp)/u.cap,SKY)
 	else:
 		tx("敌方依据战斗时间行动",X,304,16,DIM)
@@ -104,7 +108,7 @@ func _side() -> void:
 	rule(X,396,W)
 	tx(Roster.STATS[u.code][8],X,431,20,GOLD,-1,HORIZONTAL_ALIGNMENT_LEFT,1)
 	tx("敌方行动" if u.enemy else "二星技能" if u.branch else "一星技能",X,430,15,DIM,W,END)
-	wrap_text(Roster.STATS[u.code][9],X,460,W,16,PAPER,23)
+	wrap_text(Roster.STATS[u.code][9],X,459,W,16,PAPER,21,3)
 	rule(X,508,W)
 	if ready:
 		_orders(u)
@@ -160,9 +164,9 @@ func _report(u) -> void:
 	if u.cmd=="C05":
 		cmd+=" "+game.sim.unit(u.ward).title
 	tx("停钟" if u.stopped else "阵亡" if u.hp<=0 else cmd,X,542,16,TEAL if u.hp>0 else DANGER,W,END)
-	tx("伤害  %d"%u.damage,X,582,17,PAPER)
-	tx("治疗  %d"%u.healed,X+118,582,17,PAPER)
-	tx("击杀  %d"%u.kills,X,582,17,PAPER,W,END)
+	tx("伤害  %d"%u.damage,X,582,17,PAPER,117)
+	tx("治疗  %d"%u.healed,X+122,582,17,PAPER,112)
+	tx("击杀  %d"%u.kills,X+239,582,17,PAPER,79,END)
 	var status := "待命"
 	if u.stopped:
 		status="停钟    %.2f 秒"%((u.stopped-game.sim.tick)/20.0)
@@ -178,7 +182,7 @@ func _report(u) -> void:
 			status+=" → "+game.sim.unit(u.target).title
 	elif u.focus and game.sim.alive(u.focus):
 		status="锁定 "+game.sim.unit(u.focus).title
-	tx(status,X,622,17,GOLD)
+	tx(status,X,622,17,GOLD,W)
 
 func _feed() -> void:
 	var b=game.sim
@@ -191,8 +195,8 @@ func _feed() -> void:
 			continue
 		if game.checkpoint and e.key=="hit" and e.skill!="stab":
 			continue
-		tx("%.2f"%(e.tick*0.05),X,712+count*27,14,DIM)
-		var col:=GOLD if e.key in ["guard","cancel","end"] else PAPER
+		tx("%.2f"%(e.tick*0.05),X,712+count*27,14,DIM,46)
+		var col:=GOLD if e.key in ["guard","cancel","end"] else DANGER if e.key in ["death","warning","alert","lock"] else TEAL if e.key in ["heal","shield","avoid"] else PAPER
 		tx(e.msg,X+51,712+count*27,15,col,W-51)
 		count+=1
 		if count==4:
