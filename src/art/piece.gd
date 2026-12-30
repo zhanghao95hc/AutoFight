@@ -1,434 +1,239 @@
 extends Node3D
-
+# Rigid articulated miniatures. All children below the plinth are posed in the
+# unit's facing frame. The grid transform belongs exclusively to the table.
 const Kit=preload("res://src/art/field_kit.gd")
-const Forms = preload("res://src/art/forms.gd")
-const STEEL = Color("#b7cfce")
-const INK = Color("#24212a")
-const GOLD = Color("#ffbb56")
-const LEATHER = Color("#7c4628")
-var rig := Node3D.new()
-var torso := Node3D.new()
-var arm := Node3D.new()
-var legs := []
-var crest := Node3D.new()
-var ranged := false
-var winged := false
+const Motion=preload("res://src/art/attack_pose.gd")
+const BODIES={
+	"U01":Vector3(1.00,.938,.95),"U02":Vector3(.94,1.,.92),"U03":Vector3(.91,.925,.92),
+	"U04":Vector3(.83,1.013,.84),"U05":Vector3(.87,.873,.88),"U06":Vector3(.865,.981,.875),
+	"U07":Vector3(.94,.892,.921),"U08":Vector3(1.045,.886,.99),"U09":Vector3(.852,1.015,.86),
+	"U10":Vector3(1.024,.896,.96),"U11":Vector3(.843,1.034,.894),"U12":Vector3(.86,.99,.84),
+	"E01":Vector3(.91,.931,.89),"E02":Vector3(.94,.965,.956),"E03":Vector3(1.036,.964,.98),
+	"E04":Vector3(.84,.848,.88),"E05":Vector3(.902,.922,.954),"E06":Vector3(.981,1.018,.96),
+	"E07":Vector3(.836,.984,.82),"E08":Vector3(.896,1.036,.934),"E09":Vector3(.91,.951,.89),
+	"E11":Vector3(1.02,.952,.986),"E13":Vector3(.921,.925,.925),"E14":Vector3(.98,.948,.994),
+	"E15":Vector3(1.11,1.106,1.069),"S02":Vector3(.688,.733,.741),"S04":Vector3(.771,.791,.747)
+}
+const X=Vector3.RIGHT
+const Y=Vector3.UP
+const Z=Vector3.BACK
+var rig:=Node3D.new()
+var torso:=Node3D.new()
+var arm:=Node3D.new()
+var off:=Node3D.new()
+var crest:=Node3D.new()
+var legs:Array[Node3D]=[]
+var facing:=0.
+var turn_snap:=true
 var victorious:=false
-var orbital:=false
-var last_hit := -100
-var last_guard := -100
-var last_swing := -100
-var swing_type := ""
-var facing := 0.0
+var last_hit:=-100
+var last_swing:=-100
+var cast_due:=-100
+var last_guard:=-100
+var swing_type:=""
+var charge:=0.
+var code:=""
+var branch:=""
+var motion:=Motion.new()
+var stride:=0.
+var sole:=0.
+var humanoid:=false
+var tag_height:=0.
 
-func _sword(f,heavy: bool,red: bool) -> void:
-	var blade := Color("#ffba87") if red else Color("#e6faff")
-	var h := 0.72 if heavy else 0.55
-	var w := 0.155 if heavy else 0.095
-	f.rod(Vector3(0,-0.2,0.24),Vector3(0,0.14,0.24),0.063,LEATHER)
-	f.box(Vector3(0,0.115,0.24),Vector3(0.29,0.055,0.086),GOLD)
-	f.box(Vector3(0,0.13+h*0.39,0.24),Vector3(w,h*0.78,0.052),blade)
-	f.box(Vector3(0,0.13+h*0.39,0.274),Vector3(w*0.24,h*0.76,0.017),STEEL)
-	f.point(Vector3(0,0.13+h*0.89,0.24),Vector3(w*1.15,h*0.27,0.059),blade)
+# Use the top of the painted body and its permanent decorations. Compute once
+# in the neutral pose so raised weapons and breathing do not bob the labels.
+func _measure_top() -> void:
+	var top:=0.
+	for node in torso.get_children():
+		if node is MeshInstance3D:top=maxf(top,node.mesh.get_aabb().end.y)
+	if code in ["S01","E10","B03","E12","S03"]:
+		var socket:=1.004 if code=="B03" else .54 if code=="E12" else .58 if code=="S03" else .72
+		for part in arm.get_children():
+			if part is MeshInstance3D:top=maxf(top,socket+part.mesh.get_aabb().end.y)
+	tag_height=rig.position.y+rig.scale.y*top+.095
 
-func _bow(f,longbow: bool) -> void:
-	if longbow:
-		for d in [-1,1]:
-			f.rod(Vector3(-0.20,0,0.42),Vector3(-0.20,0.34*d,0.34),0.055,GOLD)
-			f.rod(Vector3(-0.20,0.34*d,0.34),Vector3(-0.20,0.49*d,0.19),0.039,LEATHER)
-			f.rod(Vector3(-0.20,0.49*d,0.19),Vector3(-0.20,0,0.055),0.012,Color("#fff9cc"))
-	else:
-		f.box(Vector3(-0.14,0,0.20),Vector3(0.115,0.11,0.7),LEATHER)
-		for d in [-1,1]:
-			f.rod(Vector3(-0.14,0,0.46),Vector3(-0.14+d*0.35,0,0.31),0.057,GOLD)
-			f.rod(Vector3(-0.14+d*0.35,0,0.31),Vector3(-0.14,0,0.04),0.014,STEEL)
-	f.rod(Vector3(-0.17,0.06,0.02),Vector3(-0.17,0.06,0.58),0.032,STEEL)
-	f.point(Vector3(-0.17,0.06,0.60),Vector3(0.065,0.15,0.065),STEEL,Vector3(90,0,0))
+func _joint(parent:Node3D,at:Vector3,key:String) -> Node3D:
+	var node:=Node3D.new()
+	parent.add_child(node)
+	node.position=at
+	Kit.mount(node,key)
+	return node
 
 func build(u) -> void:
-	var f := Forms.new()
+	code=u.code
+	branch=u.branch if code.begins_with("U") else ""
 	Kit.base(self,u)
-	if u.code in ["B01","B02","B02E","B03","S01","S03","E10","E12"]:
-		_special(u)
-		return
-	if u.star==3:
-		f.post(Vector3.UP*1.47,Vector3(0.61,0.06,0.61),GOLD)
-		for i in 6:
-			f.point(Vector3(cos(i*PI/3)*0.24,1.57,sin(i*PI/3)*0.24),Vector3(0.11,0.22,0.11),GOLD)
-	if u.branch or u.elite or u.is_copy:
-		var rim:=Color("#abd8ff") if u.is_copy else GOLD
-		f.post(Vector3.UP*0.035,Vector3(0.87,0.065,0.87),rim)
-		for d in [-1,1]:
-			if u.branch=="B":
-				f.rod(Vector3(d*0.17,0.74,-0.18),Vector3(d*0.28,1.4,-0.2),0.044,rim)
-				f.box(Vector3(d*0.29,1.23,-0.24),Vector3(0.19,0.32,0.045),Color("#44dfd1"),Vector3(0,0,-10*d))
-			else:
-				f.point(Vector3(0.26*d,1.21,-0.035),Vector3(0.13,0.3,0.13),rim,Vector3(0,0,-27*d))
-		f.bake(rig)
-	var side := Color("#c53e28") if u.enemy else Color("#148ab0")
-	var trim := Color("#ff7753") if u.enemy else Color("#6af4f4")
-	var plate := Color("#554858") if u.enemy else Color("#5f8195")
-	var metal := Color("#907f73") if u.enemy else STEEL
-	var shield: bool = u.code in ["U01","E03","U10","E11","E15"]
-	ranged = u.reach>1
-	winged = u.code in ["E04","E13"]
-	if u.code in ["U11","U12","E06","E07","E08","E09"]:
-		side=Color("#773653") if u.enemy else Color("#553488")
-		trim=Color("#ff908f") if u.enemy else Color("#cd9aff")
-	if u.code in ["S02","S04"]:
-		side=Color("#eee0b5")
-		metal=side
-		plate=Color("#998e73")
-	if u.code in ["U04","U05","U06"]:
-		side=Color("#18896c")
-		plate=Color("#314f54")
-	if u.code in ["U07","U08"]:
-		side=Color("#e58224")
-		plate=Color("#264560")
-	if u.code=="U10":
-		side=Color("#3355a0")
-		plate=Color("#392d60")
-	if winged:
-		plate=Color("#382844")
-		metal=Color("#935666")
-	if u.star==3:
-		for i in 12:
-			var tip:=Vector3.RIGHT.rotated(Vector3.UP,TAU*i/12)
-			f.box(tip*.39+Vector3.UP*.105,Vector3(.114,.056,.059 if i%2 else .102),GOLD,Vector3(0,i*30,0))
-	f.bake(self)
 	add_child(rig)
 	rig.add_child(torso)
 	torso.add_child(arm)
+	torso.add_child(off)
 	torso.add_child(crest)
-	for d in [-1,1]:
-		var leg := Node3D.new()
-		rig.add_child(leg)
-		leg.position=Vector3(0.122*d,0.395,0)
-		f.box(Vector3(0,-0.137,0.022),Vector3(0.146,0.246,0.15),INK)
-		f.box(Vector3(0,-0.214,0.06),Vector3(0.166,0.104,0.235),LEATHER)
-		f.box(Vector3(0,-0.143,0.075),Vector3(0.142,0.08,0.075),metal)
-		f.bake(leg)
-		legs.append(leg)
-	Kit.dress(torso,u,shield)
-	f.rod(Vector3(-0.207,0.635,0),Vector3(-0.258,0.527,0.183),0.117,LEATHER)
-	if shield and u.branch=="B":
-		f.box(Vector3(-.43,.5,.335),Vector3(.068,.46,.052),trim,Vector3(-15,0,-12))
-	elif u.code in ["U02","U05"] and u.branch=="B":
-		var offhand:=Node3D.new()
-		torso.add_child(offhand)
-		offhand.position=Vector3(-0.28,0.56,0.02)
-		offhand.rotation=Vector3(0.41,-0.12,0.53)
-		var blade:=Forms.new()
-		_sword(blade,false,false)
-		blade.bake(offhand)
-	if u.code in ["U03","U04","E02"]:
-		f.post(Vector3(-.197,.655,-.235),Vector3(.15,.48,.15),LEATHER,Vector3(0,0,-18))
-		for j in 3:
-			f.rod(Vector3(-.16,.66,-.22),Vector3(-.21-j*.062,1.037,-.26),.029,GOLD)
-	_regalia(f,u,trim)
-	f.bake(torso)
-	orbital=u.code in ["U07","U09","U11","E05","E08","E14"]
-	if orbital:
-		var rune:=Color("#a0f5ff") if u.code=="U09" else Color("#b887fc") if u.code in ["U11","E08"] else Color("#ffc151")
-		for j in (3 if u.branch=="A" else 2 if u.branch=="B" else 1):
-			f.box(Vector3(-.41,.91+j*.15,-.025),Vector3(.13,.13,.13),rune,Vector3(0,45,45))
-		f.bake(crest)
-	if winged:
-		for d in [-1,1]:
-			for i in 4:
-				f.taper(Vector3(d*(0.31+0.063*i),0.79+0.072*i,-0.19),Vector3(0.148,0.59-0.034*i,0.12),
-					plate.lightened(0.055*i),Vector3(-35,0,-d*(25+8*i)))
-		f.point(Vector3(0,0.909,0.258),Vector3(0.156,0.237,0.19),GOLD,Vector3(108,0,0))
-		f.bake(crest)
-	arm.position=Vector3(0.24,0.613,0)
-	f.rod(Vector3.ZERO,Vector3(0,-0.035,0.24),0.127,LEATHER)
-	f.oval(Vector3(0,0,0.24),Vector3.ONE*0.136,metal)
-	if u.code in ["U09","U11","E06","E07","E08","E09","E14","U12","S04"]:
-		var gem:=Color("#a6fafc") if u.code=="U09" else (Color("#bb66fa") if not u.enemy else GOLD)
-		f.rod(Vector3(0,-0.52,0.24),Vector3(0,0.83,0.24),0.056,INK)
-		if u.code in ["U12","S04"]:
-			f.rod(Vector3(0,0.74,0.24),Vector3(-0.49,0.63,0.24),0.082,STEEL)
-			f.point(Vector3(-0.58,0.54,0.24),Vector3(0.13,0.31,0.079),STEEL,Vector3(0,0,137))
-		else:
-			f.box(Vector3(0,0.82,0.24),Vector3(0.24,0.24,0.24),gem,Vector3(0,0,45))
-			for d in [-1,1]:
-				f.point(Vector3(d*0.17,0.8,0.24),Vector3(0.11,0.39,0.11),STEEL,Vector3(0,0,-12*d))
-	elif u.code in ["U06","U07","E05","U10"]:
-		f.rod(Vector3(0,-0.50,0.24),Vector3(0,0.78,0.24),0.065,LEATHER)
-		f.taper(Vector3(0,0.63,0.24),Vector3(0.30,0.24,0.30),GOLD if u.code=="U10" else plate)
-		f.oval(Vector3(0,0.81,0.24),Vector3(0.21,0.29,0.21),Color("#92ff9a") if u.code=="U06" else (GOLD if u.code=="U10" else Color("#ff590e")))
-		if u.code=="U06":
-			for sx in [-1,1]:
-				f.rod(Vector3(0,0.58,0.24),Vector3(sx*0.21,0.97,0.24),0.037,GOLD)
-	elif u.code=="U08":
-		f.post(Vector3(-0.15,0,0.36),Vector3(0.30,0.72,0.30),INK,Vector3(80,0,0))
-		f.post(Vector3(-0.15,0.06,0.67),Vector3(0.37,0.11,0.37),GOLD,Vector3(80,0,0))
-		f.post(Vector3(-0.15,0.07,0.735),Vector3(0.205,0.04,0.205),INK,Vector3(80,0,0))
-	elif ranged:
-		_bow(f,u.code=="U04")
-	else:
-		_sword(f,u.code=="U02" and u.branch!="B",u.enemy)
-	if u.branch and u.code in ["U09","U11","U12"]:
-		var accent:=Color("#a7f8ff") if u.code=="U09" else Color("#ffc775") if u.branch=="A" else Color("#ec74e0")
-		if u.branch=="A":
-			for i in 3:
-				f.point(Vector3((i-1)*.17,.97-.10*abs(i-1),.24),Vector3(.13,.5,.15),accent,Vector3(0,0,26-26*i))
-		else:
-			for i in 8:
-				var a:=PI*i/4
-				f.box(Vector3(.31*cos(a),.8+.31*sin(a),.24),Vector3(.088,.26,.085),accent,Vector3(0,0,45*i))
-	if u.branch=="A" and u.code in ["U02","U05"]:
-		arm.scale=Vector3(1.65,1.18,1)
-	elif u.branch and u.code in ["U03","U04"]:
-		arm.scale=Vector3(1.24,1.20,1) if u.branch=="A" else Vector3(1,1,1.18)
-		if u.branch=="B":
-			f.box(Vector3(-0.14,0.14,0.17),Vector3(0.23,0.25,0.23),GOLD)
-	elif u.branch and u.code in ["U06","U10","U07"]:
-		f.post(Vector3(0,0.83,0.24),Vector3(0.41,0.045,0.41),GOLD,Vector3(32 if u.branch=="A" else -32,0,0))
-	elif u.branch and u.code=="U08":
-		if u.branch=="A":
-			f.post(Vector3(-.15,.08,.75),Vector3(.47,.15,.47),GOLD,Vector3(80,0,0))
-		else:
-			for d in [-1,1]:
-				f.post(Vector3(-.15+d*.23,.13,.41),Vector3(.18,.54,.18),GOLD,Vector3(72,0,0))
-	f.bake(arm)
-	facing = 0.0 if u.enemy else PI
+	facing=0 if u.enemy else PI
 	rig.rotation.y=facing
-	rig.scale=Vector3.ONE*(.72 if u.derived else 1.11 if u.code=="E15" else 1.01 if shield else (.89 if ranged else .93))
+	Kit.mount(torso,code+"_body")
+	if u.elite:Kit.mount(torso,"bounty")
+	if u.is_copy:Kit.mount(self,"copy")
+	if u.star==3:Kit.mount(torso,"crown")
+	humanoid=BODIES.has(code)
+	if humanoid:
+		rig.scale=BODIES[code]
+		# Local soles meet the top of the painted plinth at every body scale.
+		sole=.141/rig.scale.y+.23
+		for side in [-1,1]:
+			legs.append(_joint(rig,Vector3(.116*side,sole,.01*side),"boot"))
+		Kit.mount(arm,code+branch+"_hand")
+		Kit.mount(off,code+branch+"_off")
+		if branch:Kit.mount(torso,code+branch+"_mantle")
+		if code in ["E04","E13"]:
+			for d in [-1,1]:
+				var wing:=_joint(torso,Vector3(.16*d,.77,-.157),"wing"+str(d))
+				wing.scale=Vector3(.61,.71,.69) if code=="E04" else Vector3(.76,.48,.69)
+				legs.append(wing)
+		_measure_top()
+		return
+	match code:
+		"S01","E10":
+			rig.scale=Vector3(.874,.905,.911) if code=="S01" else Vector3(.96,.93,1.07)
+			sole=.141/rig.scale.y+.277
+			for d in [-1,1]:
+				for z in [-1,1]:legs.append(_joint(rig,Vector3(.116*d,sole,.183*z),code+"_leg"))
+			Kit.mount(arm,code+"_head")
+		"S03","E12":
+			Kit.mount(arm,code+"_barrel")
+		"B01":
+			Kit.mount(arm,"B01_fist")
+			Kit.mount(off,"B01_fist")
+			Kit.mount(crest,"B01_guard")
+		"B02","B02E":
+			Kit.mount(arm,code+"_pendulum")
+		"B03":
+			rig.scale=Vector3(.93,.95,.87)
+			rig.position.y=.008
+			Kit.mount(arm,"B03_head")
+			torso.remove_child(crest)
+			arm.add_child(crest)
+			crest.position=Vector3(0,.134,.222)
+			Kit.mount(crest,"jaw")
+			for d in [-1,1]:
+				legs.append(_joint(torso,Vector3(.34*d,.87,-.176),"wing"+str(d)))
+	_measure_top()
 
-func pose(u, time: float, face: Vector3, t: float, delta: float, active: bool, selected: bool) -> void:
-	var dying := clampf((time-u.death)/9.0,0,1) if u.death>=0 else 0.0
-	visible = dying<1
-	if not visible:
-		return
-	if u.code in ["B01","B02","B02E","B03","S01","S03","E10","E12"]:
-		if u.code!="B01" and face.length_squared()>0.0001:
-			rotation.y=lerp_angle(rotation.y,atan2(face.x,face.z),minf(1.0,delta*20))
-		var impulse:=sin(PI*clampf((time-last_swing)/10.0,0,1))
-		torso.rotation.x=impulse*0.33-0.05*sin(t*3.0)
-		if u.code in ["S01","E10"]:
-			var stride:=sin(2*PI*(time-u.start)/maxf(1,u.due-u.start)) if active and u.act=="walk" else 0.0
-			torso.rotation.x+=.17*stride
-			torso.position.y=absf(stride)*.057
-		if u.code=="B03":
-			for i in 2:
-				legs[i].rotation.z=(0.16+0.22*sin(t*3.5)+0.27*impulse)*(2*i-1)
-			arm.rotation.x=impulse*0.42+0.06*sin(t*3.1)
-		elif u.stopped:
-			torso.scale.y=0.45
-		else:
-			torso.scale.y=1.0
-		scale=Vector3.ONE*(1.0-dying*0.88)
-		return
-	var moving: bool = u.act=="walk" and active
-	var winding: bool = u.act not in ["","walk","leap"] and active
-	var impact := clampf((time-last_swing)/6.0,0.0,1.0)
-	var hit := sin(PI*clampf((time-last_hit)/6.0,0.0,1.0))
-	var dodge := sin(PI*clampf((time-last_guard)/7.0,0.0,1.0))
-	var wind := clampf((time-u.start)/maxf(1,u.due-u.start),0,1) if winding else 0.0
-	var gait := sin((time-u.start)*PI*2.0/maxf(1,u.due-u.start)) if moving else 0.0
-	var slash := sin(PI*impact)
-	if face.length_squared()>0.0001:
-		facing = atan2(face.x,face.z)
-	rig.rotation.y=lerp_angle(rig.rotation.y,facing,minf(1.0,delta*20))
-	var bob := sin(t*2.7+u.id*4.0)
-	torso.position=Vector3(0,bob*0.014+absf(gait)*0.048-hit*0.044,0.146*slash+0.17*dodge-0.11*hit)
-	torso.rotation=Vector3(0.115*wind+0.15*slash-hit*0.2,0.36*wind-0.54*slash,0.04*gait)
-	legs[0].rotation.x=0.47*gait
-	legs[1].rotation.x=-0.47*gait
-	arm.rotation=Vector3(-0.13-wind*0.16,0,0) if ranged else Vector3(0.33-wind*1.12+slash*1.22,0.32,-0.28-wind*0.3)
-	var flourish:=sin(PI*clampf(time/17.0,0,1)) if active and u.star==3 else 0.0
-	if ranged:
-		arm.position.z=.12*wind-.10*slash
-		arm.rotation.x+=.44*slash-.19*wind
-		torso.rotation.y-=wind*.44
-	if u.code in ["U05","E04","E13"]:
-		torso.position.y-=.075
-		torso.rotation.x+=.19
-	if u.act.begins_with("U") or u.act.begins_with("E"):
-		arm.rotation.z-=.75*wind
-	if victorious:
-		arm.rotation.z=-1.15-.16*bob
-		torso.rotation.x=-.08
-	else:
-		arm.rotation.z-=flourish
-	crest.position.y=.059*sin(t*3+u.id) if orbital else 0.0
-	crest.rotation.x = -0.3*wind+0.08*bob
-	crest.rotation.y=.62*sin(t*1.6) if orbital else 0.0
-	rig.rotation.z = 0.26*sin(time*1.8) if u.stun>time else 0.0
+# Only primary releases drive a new attack. DoT, thorns, item effects and
+# triggered extra hits still have their own independent victim reactions.
+func observe(e:Dictionary,u) -> void:
+	var label:String=e.skill
+	match e.key:
+		"interrupt":
+			if label==code:cast_due=-100
+			return
+		"hit":
+			# The second crossbow volley is a delayed effect of the same release.
+			if label=="U03" and branch=="B" and e.tick in [cast_due+6,last_swing+6]:return
+			if label not in ["attack","stab","west","wing","breath","smash",code]:return
+		"cast":
+			if label==code:
+				# Includes non-damaging spells and casts that missed every target.
+				# Only read the matching action, never the due tick of a later move.
+				cast_due=u.due if u.start==e.tick else -100
+				return
+			if code=="B03" and not label:label="wing"
+			elif label!="smash":return
+		"shield":
+			if code!="B02E" and code not in ["U01","E03"]:return
+			label=code
+		_:return
+	if e.tick==last_swing and label=="attack":return
+	last_swing=e.tick
+	swing_type=label
+
+# Socket in the articulated hand frame. The muzzle follows turns, elevation
+# and recoil while the target still comes from the simulation.
+func launch_point() -> Vector3:
+	match code:
+		"U03","E02":return arm.to_global(Vector3(-.13,-.11,.555))
+		"U04":return arm.to_global(Vector3(0,-.11,.32))
+		"U08":return arm.to_global(Vector3(-.117,-.044,.546))
+		"E12","S03":return arm.to_global(Vector3(0,0,.48))
+		"B03":return arm.to_global(Vector3(0,.186,.618))
+		"B01","B02","B02E":return arm.global_position
+		_:return arm.to_global(Vector3(0,.53,.205))
+
+func pose(u,time:float,face:Vector3,t:float,delta:float,active:bool,selected:bool) -> void:
+	var dying:=clampf((time-u.death)/9.,0.,1.) if u.death>=0 else 0.
+	visible=dying<1.
+	if not visible:return
+	scale=Vector3.ONE*(1.-dying*.88)*(1.055 if selected and humanoid else 1.)
 	rotation.x=-dying*1.32
-	scale = Vector3.ONE*(1.0-dying*0.88)*(1.055 if selected else 1.0)
+	if face.length_squared()>.0001:facing=atan2(face.x,face.z)
+	if turn_snap or not active:
+		rig.rotation.y=facing
+		turn_snap=not active
+	else:rig.rotation.y=lerp_angle(rig.rotation.y,facing,minf(1.,delta*23.))
+	rig.rotation.z=.22*sin(time*1.8) if u.stun>time else 0.
+	var elapsed:=clampf((time-u.start)/maxf(1,u.due-u.start),0.,1.)
+	stride=sin(elapsed*TAU) if active and u.act=="walk" else 0.
+	# Use the replay clock for combat, including idle breathing during a wind-up.
+	var beat:=time*.05 if active else t
+	var phase:=sin(beat*2.71+u.id*3.76)
+	var hit:=sin(PI*clampf((time-last_hit)/6.,0.,1.))
+	var guard:=sin(PI*clampf((time-last_guard)/7.,0.,1.))
+	var winding:bool=active and u.act not in ["","walk","leap"]
+	var scheduled:=cast_due<=time and cast_due>last_swing
+	var ability:bool=u.act!="attack" if winding else scheduled or swing_type!="attack"
+	var wind:=smoothstep(0.,.70,elapsed) if winding else 0.
+	var strike:=smoothstep(.68,1.,elapsed) if winding else 0.
+	var age:=time-(cast_due if scheduled else last_swing)
+	var span:=motion.duration(code,branch)
+	var release:float=strike if winding else 1.-smoothstep(.0,span,age) if age>=0. else 0.
+	var draw:=wind*(1.-strike)
+	var rebound:=sin(PI*clampf(age/span,0.,1.)) if not winding else 0.
+	if humanoid:
+		motion.apply(self,draw,release,rebound,ability,phase,hit,guard)
+		for i in 2:
+			var step:=stride*(1. if i==0 else -1.)
+			legs[i].rotation.x=step*.57
+			legs[i].position.y=sole+maxf(0.,step)*.037
+		if code in ["E04","E13"]:
+			for j in 2:
+				var amp:=.83 if u.act=="leap" else .38
+				legs[2+j].rotation.z=(1.-2*j)*(.05+amp*phase+.37*draw-.47*release)
+	else:_mechanism(u,phase,maxf(charge,draw),release,rebound,hit)
 
-func _regalia(f,u,trim: Color) -> void:
-	var bone:=Color("#f2e1bd")
-	match u.code:
-		"U09":
-			for i in 5:
-				f.point(Vector3((i-2)*.1,1.27-.051*abs(i-2),0),Vector3(.14,.40,.124),Color("#acfbff"),Vector3(0,0,46-i*23))
-		"U11","E09","S02","S04":
-			if u.code=="S04":
-				# Contract summons have a forked crest and reaping hook. The
-				# ordinary bone soldier retains a single crest and short sword.
-				f.post(Vector3.UP*1.16,Vector3(.68,.15,.66),Color("#492f64"))
-				f.box(Vector3(0,1.18,.344),Vector3(.15,.15,.055),GOLD,Vector3(0,0,45))
-				for d in [-1,1]:
-					f.point(Vector3(.33*d,1.35,0),Vector3(.2,.55,.23),GOLD,Vector3(0,0,-27*d))
-			var z:=.286
-			f.oval(Vector3(0,1.02,z-.072),Vector3(.46,.35,.26),bone)
-			f.box(Vector3(0,.884,z),Vector3(.29,.15,.085),bone)
-			for d in [-1,1]:
-				f.oval(Vector3(d*.095,1.02,z+.055),Vector3(.12,.112,.047),INK)
-				f.box(Vector3(.046*d,.86,z+.045),Vector3(.021,.09,.012),INK)
-				if not u.derived:f.point(Vector3(.23*d,1.2,0),Vector3(.12,.46,.16),bone,Vector3(0,0,-36*d))
-		"U12":
-			f.point(Vector3(0,1.28,-.084),Vector3(.48,.54,.41),Color("#572483"),Vector3(-32,0,0))
-		"E02":
-			f.box(Vector3(0,1.14,0),Vector3(.59,.08,.56),LEATHER)
-		"E06":
-			for h in [.89,1.13]:
-				f.post(Vector3.UP*h,Vector3(.574,.083,.57),bone)
-		"E07":
-			for axis in [0,90]:f.box(Vector3(0,1.146,.217),Vector3(.21,.05,.06),bone,Vector3(0,0,axis))
-			f.point(Vector3(0,.91,.33),Vector3(.14,.39,.14),GOLD,Vector3(99,0,0))
-		"E08":
-			f.taper(Vector3.UP*1.26,Vector3(.58,.36,.58),GOLD)
-			f.oval(Vector3.UP*1.48,Vector3.ONE*.16,trim)
-		"E11","E15":
-			for d in [-1,1]:
-				f.box(Vector3(.32*d,.81,0),Vector3(.32,.33,.5),INK,Vector3(0,0,-14*d))
-				for i in 3:
-					f.point(Vector3(.37*d,1.06,(i-1)*.14),Vector3(.15,.37,.15),trim,Vector3(0,0,-27*d))
-		"E13","E14","E05":
-			for d in [-1,1]:
-				f.point(Vector3(.20*d,1.28,-.13),Vector3(.2,.51,.16),GOLD if u.code=="E05" else trim,Vector3(-21,0,-27*d))
-
-func _special(u) -> void:
-	var f:=Forms.new()
-	var stone:=Color("#61636a")
-	var base:=Color("#483b33")
-	add_child(rig)
-	rig.add_child(torso)
-	torso.add_child(crest)
-	torso.add_child(arm)
-	if u.derived:
-		rig.scale=Vector3.ONE*.81
-	if u.code=="B03":
-		_dragon(f)
-		return
-	elif u.code in ["B02","B02E"]:
-		_bell(f,u.code=="B02E")
-	elif u.code=="B01":
-		for d in [-1,1]:
-			f.box(Vector3(0.23*d,0.38,0),Vector3(0.36,0.49,0.47),stone)
-			f.box(Vector3(0.23*d,0.32,0.04),Vector3(0.39,0.095,0.50),GOLD)
-			f.box(Vector3(0.58*d,1.21,0),Vector3(0.4,0.45,0.62),base,Vector3(0,0,-14*d))
-			f.box(Vector3(0.63*d,1.17,0),Vector3(0.41,0.085,0.67),GOLD)
-			f.box(Vector3(0.55*d,0.96,0.22),Vector3(0.35,0.46,0.50),stone)
-			f.box(Vector3(0.55*d,0.78,0.44),Vector3(0.39,0.36,0.39),INK)
-			f.point(Vector3(0.39*d,1.84,0),Vector3(0.19,0.59,0.23),GOLD,Vector3(0,0,-24*d))
-		f.box(Vector3(0,0.97,0),Vector3(0.89,0.89,0.56),stone)
-		f.box(Vector3(0,1.58,0),Vector3(0.67,0.58,0.61),base)
-		f.box(Vector3(0,1.6,0.315),Vector3(0.53,0.116,0.065),Color("#ff470a"))
-		f.box(Vector3(0,1.79,0),Vector3(0.79,0.1,0.73),GOLD)
-		f.box(Vector3(0,1.86,0),Vector3(0.73,0.102,0.63),stone)
-		f.box(Vector3(0,1.03,0.31),Vector3(0.34,0.34,0.12),Color("#fb5821"),Vector3(0,0,45))
-		f.bake(torso)
-		for i in 3:
-			f.box(Vector3(0,0.79+0.202*i,0.38),Vector3(0.74+0.065*i,0.18,0.15),GOLD)
-		f.box(Vector3(0,1.0,0.49),Vector3(0.3,0.3,0.10),base,Vector3(0,0,45))
-		f.bake(crest)
-	elif u.code in ["S01","E10"]:
-		var fur:=Color("#ffeeaa") if u.code=="S01" else Color("#753031")
-		f.oval(Vector3.UP*0.48,Vector3(0.35,0.37,0.69),fur)
-		f.oval(Vector3(0,0.75,0.22),Vector3(0.26,0.35,0.33),fur)
-		f.oval(Vector3(0,.68,.38),Vector3(.205,.16,.245),fur)
-		f.oval(Vector3(0,.71,.48),Vector3(.10,.075,.09),INK)
-		if u.code=="E10":
-			f.post(Vector3(0,.58,.19),Vector3(.415,.115,.349),GOLD,Vector3(17,0,0))
-			f.rod(Vector3(0,.51,-.17),Vector3(0,.70,-.45),.102,fur)
-		for d in [-1,1]:
-			f.oval(Vector3(.098*d,.79,.33),Vector3(.062,.043,.055),GOLD if u.enemy else INK)
-			if u.code=="S01":
-				f.rod(Vector3(0,0.8,0.22),Vector3(0.32*d,1.16,0.21),0.053,GOLD)
-				f.rod(Vector3(0.16*d,0.96,0.22),Vector3(0.10*d,1.17,0.17),0.04,GOLD)
-			else:
-				f.point(Vector3(.108*d,.926,.18),Vector3(.15,.29,.18),fur,Vector3(-14,0,-21*d))
-				f.point(Vector3(.078*d,.632,.446),Vector3(.052,.14,.05),STEEL,Vector3(174,0,0))
-				f.point(Vector3(.153*d,.568,0),Vector3(.17,.4,.20),INK,Vector3(-44,0,-31*d))
-			for z in [-0.2,0.2]:
-				f.post(Vector3(0.11*d,0.26,z),Vector3(0.08,0.39,0.08),LEATHER)
-	else:
-		if u.code=="E12":
-			for d in [-1,1]:
-				f.post(Vector3(.34*d,.344,0),Vector3(.5,.102,.5),INK,Vector3(0,0,90))
-				f.post(Vector3(.40*d,.344,0),Vector3(.27,.124,.27),GOLD,Vector3(0,0,90))
-				f.rod(Vector3(0,.75,.3),Vector3(.62*d,.77,.11),.085,GOLD)
-				f.rod(Vector3(.62*d,.77,.11),Vector3(0,.81,-.285),.023,STEEL)
-		f.taper(Vector3.UP*0.34,Vector3(0.68,0.45,0.68),LEATHER)
-		f.post(Vector3(0,0.62,0.10),Vector3(0.43,0.82,0.43),INK,Vector3(66,0,0))
-		f.post(Vector3(0,0.75,0.42),Vector3(0.46,0.10,0.46),GOLD,Vector3(66,0,0))
-	f.bake(torso)
-func _dragon(f) -> void:
-	var ruby:=Color("#9c2b26")
-	var basalt:=Color("#3e2842")
-	var ember:=Color("#ff6723")
-	f.oval(Vector3(0,0.63,-0.13),Vector3(0.99,1.02,1.17),basalt)
-	f.oval(Vector3(0,0.71,0.18),Vector3(0.62,0.88,0.59),ruby)
-	for i in 4:
-		f.box(Vector3(0,0.45+i*0.14,0.42),Vector3(0.45-i*0.041,0.092,0.07),GOLD,Vector3(12,0,0))
-	f.rod(Vector3(0,0.6,-0.45),Vector3(0.28,0.26,-0.76),0.24,basalt)
-	f.rod(Vector3(0.28,0.26,-0.76),Vector3(0.53,0.36,-1.16),0.14,ruby)
-	for d in [-1,1]:
-		f.oval(Vector3(0.31*d,0.34,0.02),Vector3(0.32,0.59,0.42),ruby)
-		for i in 3:
-			f.point(Vector3((0.21+i*0.096)*d,0.22,0.33),Vector3(0.12,0.29,0.13),GOLD,Vector3(85,0,0))
-		# The wings hinge at the shoulders. Each spar carries a tapered membrane.
-		var wing:=Node3D.new()
-		torso.add_child(wing)
-		wing.position=Vector3(0.32*d,0.84,-0.15)
-		legs.append(wing)
-		f.rod(Vector3.ZERO,Vector3(0.54*d,0.59,-0.15),0.124,basalt)
-		f.point(Vector3(0.58*d,0.73,-0.16),Vector3(0.14,0.35,0.16),GOLD,Vector3(5,0,-25*d))
-		for i in 3:
-			var end:=Vector3((0.51+i*0.29)*d,0.09+i*0.13,-0.77+i*0.16)
-			f.rod(Vector3(0.54*d,0.59,-0.15),end,0.066,basalt)
-			f.box(Vector3((0.40+i*0.15)*d,0.25+i*0.08,-0.42+i*0.072),Vector3(0.41,0.07,0.72-i*0.095),ruby.lightened(0.07*i),Vector3(-43,i*d*22,15*d))
-		f.bake(wing)
-	f.bake(torso)
-	arm.position=Vector3(0,1.01,0.18)
-	f.rod(Vector3(0,-0.25,-0.16),Vector3(0,0.22,0.12),0.42,ruby)
-	f.box(Vector3(0,0.32,0.17),Vector3(0.57,0.46,0.52),basalt)
-	f.box(Vector3(0,0.24,0.47),Vector3(0.45,0.22,0.41),ruby)
-	f.box(Vector3(0,0.09,0.42),Vector3(0.36,0.07,0.45),ember)
-	f.box(Vector3(0,0.012,0.39),Vector3(0.41,0.11,0.46),basalt,Vector3(8,0,0))
-	for d in [-1,1]:
-		f.point(Vector3(0.25*d,0.58,0.08),Vector3(0.18,0.65,0.18),GOLD,Vector3(-36,0,-20*d))
-		f.point(Vector3(0.17*d,0.095,0.59),Vector3(0.075,0.19,0.073),STEEL,Vector3(180,0,0))
-		f.box(Vector3(0.182*d,0.39,0.434),Vector3(0.16,0.064,0.052),GOLD,Vector3(0,0,22*d))
-		f.box(Vector3(0.21*d,0.49,0.4),Vector3(0.26,0.09,0.1),ruby,Vector3(0,0,25*d))
-	f.bake(arm)
-
-func _bell(f,east: bool) -> void:
-	var enamel:=Color("#6b3588") if east else Color("#17486b")
-	var glow:=Color("#ffc1e5") if east else Color("#79e5ff")
-	f.taper(Vector3.UP*0.49,Vector3(0.86,0.69,0.86),enamel)
-	f.post(Vector3.UP*0.21,Vector3(0.87,0.07,0.87),GOLD)
-	f.oval(Vector3.UP*0.9,Vector3(0.53,0.79,0.48),INK)
-	f.box(Vector3(0,1.03,0.22),Vector3(0.28,0.06,0.06),glow)
-	if east:
-		# A tuning fork silhouette opposite the west bell's solitary spire.
-		f.post(Vector3.UP*1.37,Vector3(.59,.25,.59),enamel)
-		for d in [-1,1]:
-			f.point(Vector3(d*.23,1.59,0),Vector3(.28,.6,.31),enamel,Vector3(0,0,-18*d))
-			f.oval(Vector3(d*.315,1.82,0),Vector3.ONE*.117,GOLD)
-		f.box(Vector3(0,1.38,.303),Vector3(.16,.16,.04),glow,Vector3(0,0,45))
-	else:
-		f.point(Vector3.UP*1.48,Vector3(0.54,0.77,0.54),enamel,Vector3(-17,0,0))
-	f.post(Vector3.UP*1.24,Vector3(0.87,0.07,0.87),GOLD)
-	for side in [-1,1]:
-		f.rod(Vector3(0,0.85,0),Vector3(0.34*side,0.63,0.18),0.17,enamel)
-		f.rod(Vector3(0.38*side,0.58,-0.14),Vector3(0.44*side,1.39,-0.14),0.046,GOLD)
-		f.oval(Vector3(0.44*side,1.4,-0.14),Vector3.ONE*0.117,glow)
-	f.taper(Vector3(0,0.72,0.4),Vector3(0.39,0.39,0.39),GOLD)
-	f.post(Vector3(0,0.55,0.4),Vector3(0.45,0.055,0.45),GOLD)
-	f.oval(Vector3(0,0.49,0.4),Vector3.ONE*0.13,glow)
+func _mechanism(u,phase:float,wind:float,s:float,follow:float,hit:float) -> void:
+	torso.position=Vector3.ZERO
+	torso.rotation=Vector3.ZERO
+	torso.scale.y=1.
+	match code:
+		"S01","E10":
+			var deer:=code=="S01"
+			for i in 4:
+				var k:=stride*(1. if i in [0,3] else -1.)
+				legs[i].rotation.x=k*.64
+				legs[i].position.y=sole+.043*maxf(0.,k)
+			torso.position=Vector3(0,.035*absf(stride)-wind*.044+.041*follow,.13*s-.057*hit)
+			arm.position=Vector3(0,.72+phase*.009-(.074 if deer else .043)*s,.198+.091*s)
+			arm.rotation=Vector3((-.32 if deer else .28)*wind+(.61 if deer else -.18)*s,.27*follow if not deer else 0.,.05*phase)
+		"S03","E12":
+			arm.position=Vector3(0,.54 if code=="E12" else .58,.055-.156*s+.026*follow)
+			arm.rotation.x=(-.07 if code=="E12" else -.23)-(.16 if code=="E12" else .48)*wind-.092*s
+			arm.rotation.z=.111*follow if code=="S03" else 0.
+		"B01":
+			torso.rotation.x=-.085*wind+.109*s
+			for j in 2:
+				var node:=arm if j==0 else off
+				node.position=Vector3((1.-2*j)*.46,1.131+.137*wind-.206*s,.113+.117*s)
+				node.rotation=Vector3(-1.96*wind+.18*s-.17*follow,0.,(.13+.19*wind)*(1.-2*j))
+		"B02","B02E":
+			var east:=code=="B02E"
+			torso.scale.y=.45 if u.stopped else 1.
+			torso.position.y=.137*(1.-torso.scale.y)
+			arm.position=Vector3(0,1.159,.338)
+			arm.rotation=Vector3(-.18-.26*s,0.,(-1. if east else 1.)*(phase*.19+.73*wind-.96*s+.41*follow))
+		"B03":
+			var lash:=s if swing_type=="wing" else 0.
+			arm.position=Vector3(0,1.004+.087*wind,.137+.116*s)
+			arm.rotation=Vector3(-.284*wind+.211*s-.036*phase,.16*follow,0)
+			crest.rotation.x=.46*wind+.53*s
+			for i in 2:
+				legs[i].rotation.z=(1.-2*i)*(.24+.105*phase+.22*wind-.74*lash)
+				legs[i].scale=Vector3(.66+.31*lash,.86,.62)

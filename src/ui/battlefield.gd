@@ -21,7 +21,9 @@ func tile(q: Vector2i,col: Color,edge: Color,thickness:=1.0,_margin:=.48) -> voi
 func warning(q: Vector2i,kind: int,remaining: int,dir:=0.) -> void:
 	var pulse:=.5 if low_flash else .5+.5*sin(remaining*.37)
 	var hue:=Color("#ff6328") if kind!=FX.Ground.POOL else Color("#ff9925")
-	game.table.signals.cell(q,kind,hue,.32 if kind!=FX.Ground.POOL else .21,pulse,dir)
+	var fill:=.32 if kind!=FX.Ground.POOL else .21
+	fill*=.52
+	game.table.signals.cell(q,kind,hue,fill,pulse,dir)
 
 func foot(id: int) -> Vector2:
 	return game.table.project(game.table.pieces[id].position)
@@ -92,6 +94,91 @@ func _cells() -> void:
 		elif (game.preview or game.show_all) and sim.alive(v.focus):
 			arrow(foot(v.id),foot(v.focus),DANGER if v.enemy else TEAL,true)
 
+# Project the track in the same 3D batch as the impact. The action is read-only,
+# and expires on the original release tick regardless of playback speed.
+func _flight(u,fx:FX) -> void:
+	if not game.sim.alive(u.target):return
+	var victim=game.sim.unit(u.target)
+	var a:Vector3=game.table.pieces[u.id].launch_point()
+	var place:Vector3=game.table.pieces[victim.id].position
+	var b:=place+Vector3.UP*(.56*Kit.ratio(victim))
+	var t:=clampf(1.-(u.due-game.sim_time)/3.,0.,1.)
+	var id:=FX.Spark.CRYSTAL
+	var arc:=.08
+	var radius:=.5
+	match u.code:
+		"U03","U04","E02","E12":
+			id=FX.Spark.QUARREL
+			arc=.0
+			radius=.64
+		"U07","E05","E14","B03":
+			id=FX.Spark.EMBER
+			arc=.36
+			radius=.56
+		"U08","S03","B01":
+			id=FX.Spark.BOMB
+			arc=.71
+			radius=.59
+		"U06","E07":
+			id=FX.Spark.LEAF
+			arc=.22
+	var loc:=a.lerp(b,t)+Vector3.UP*arc*4.*t*(1.-t)
+	var tangent:Vector3=b-a+Vector3.UP*arc*(4.-8.*t)
+	var roll:=atan2(tangent.dot(fx.camera_basis.y),tangent.dot(fx.camera_basis.x))
+	fx.burst(id,loc+fx.camera_basis.z*.16,radius,.80,roll,t,u.enemy)
+
+func _signature(e:Dictionary,code:String) -> int:
+	match e.skill:
+		"U02":return FX.Spark.ARC
+		"reflect":return FX.Spark.THORNS
+		"U03","U04","E02","E12","ricochet","extra":return FX.Spark.PIERCE
+		"U05","U12","stab","E13","wing","execute","reap":return FX.Spark.DOUBLE
+		"U09","thaw","shatter":return FX.Spark.SHARD
+		"U10","E15","smash":return FX.Spark.THUMP
+		"U07","E05","barrel","U08","S03","flare","alchemy":return FX.Spark.FLARE
+		"attack","follow":
+			match code:
+				"U01","U10","E03","E11","E15","S01","B01":return FX.Spark.THUMP
+				"U02","E01","S02","S04":return FX.Spark.ARC
+				"U05","U12","E04","E10","E13":return FX.Spark.DOUBLE
+				"U03","U04","E02","E12":return FX.Spark.PIERCE
+				"U07","E05","E14","U08","S03","B03":return FX.Spark.FLARE
+				"U09":return FX.Spark.SHARD
+	return FX.Spark.RUNE
+
+func _impact(e:Dictionary,fx:FX,world:Vector3,t:float,basic:bool) -> void:
+	var source=game.sim.unit(e.src) if e.src!=0 else null
+	var kind:=_signature(e,source.code if source else "")
+	var d:Vector3=world-game.table.pos(e.from) if source else Vector3.RIGHT
+	var axis:=Vector2(d.dot(fx.camera_basis.x),d.dot(fx.camera_basis.y)).normalized()
+	if axis==Vector2.ZERO:axis=Vector2.RIGHT
+	var direction:=fx.camera_basis.x*axis.x+fx.camera_basis.y*axis.y
+	var roll:=axis.angle()
+	var diameter:=.57 if basic else .93
+	var anchor:=world+Vector3.UP*.55-direction*.245+fx.camera_basis.z*.38
+	match kind:
+		FX.Spark.ARC:
+			roll+=lerpf(-.93,.65,t)
+			diameter*=1.16
+		FX.Spark.DOUBLE:
+			roll+=.34
+		FX.Spark.PIERCE:
+			anchor+=direction*(.3*t-.10)
+			diameter*=1.15
+		FX.Spark.THUMP:
+			anchor+=direction*(t-.22)*.23
+		FX.Spark.SHARD,FX.Spark.RUNE:
+			roll=.38*t
+		FX.Spark.FLARE:
+			roll=t*.45
+			diameter*=1.20
+	var fade:float=(.64 if basic else .86)*(1.-t*t)
+	if kind==FX.Spark.THORNS:
+		fade*=.61
+		diameter=.42
+	if crowded and basic:fade*=.79
+	fx.burst(kind,anchor,diameter*(.86+.22*t),fade,roll,t,source.enemy if source else true)
+
 func _alarms() -> void:
 	var b = game.sim
 	for u in b.units:
@@ -122,14 +209,7 @@ func _alarms() -> void:
 			arrow(foot(u.id),foot(u.target),DANGER)
 			ring(foot(u.target),39,DANGER,3)
 		if u.act=="attack" and u.reach>1 and u.due-game.sim_time<3.0:
-			var a := foot(u.id)+Vector2(0,-50)
-			var v := foot(u.target)+Vector2(0,-38)
-			var bpos := a.lerp(v,clampf(1-(u.due-game.sim_time)/3.0,0,1))
-			var tail:=bpos-a.direction_to(v)*27
-			draw_line(bpos,tail,Color("#332118b0"),5,true)
-			draw_line(bpos,tail,PAPER,2.4,true)
-			draw_circle(bpos,4.5,GOLD)
-			draw_circle(bpos,2.7,PAPER)
+			_flight(u,game.table.signals)
 		if u.fortify>b.tick:
 			ring(foot(u.id),36,Color("#ffc569"),4.2)
 
@@ -154,8 +234,19 @@ func _label_area(p: Vector2,w: float,h: float,limit: float) -> Rect2:
 	var origin:=Vector2(clampf(roundf(p.x-w*.5),11,1219-w),clampf(roundf(p.y-h+7),82,limit-h))
 	var r:=Rect2(origin,Vector2(w,h))
 	var fallback:=Rect2()
-	for offset in [Vector2.ZERO,Vector2(-.25,0),Vector2(.25,0),Vector2(0,-.5),Vector2(-.5,0),Vector2(.5,0),Vector2(0,-1),Vector2(-.5,-1),Vector2(.5,-1),Vector2(0,.35),Vector2(-.8,0),Vector2(.8,0),Vector2(0,-1.5)]:
-		r.position=origin+(offset*Vector2(w+6,h+5)).round()
+	var choices:=[Vector2.ZERO,Vector2(-.25,0),Vector2(.25,0),Vector2(0,-.5),Vector2(-.5,0),Vector2(.5,0),Vector2(0,-1),Vector2(-.5,-1),Vector2(.5,-1),Vector2(0,.35),Vector2(-.8,0),Vector2(.8,0),Vector2(0,-1.5)]
+	if crowded:
+		choices=[Vector2.ZERO,Vector2(0,-.30),Vector2(0,.30),Vector2(-.22,0),Vector2(.22,0),Vector2(0,-.62),Vector2(.22,-.4),Vector2(-.22,-.4),Vector2(.22,.4),Vector2(-.22,.4),
+			Vector2(0,.65),Vector2(-.22,-.74),Vector2(.22,-.74),Vector2(0,-1.),Vector2(-.45,0),Vector2(.45,0)]
+	if h<=10.:
+		# Wrap a short summon bar around its own base before trying another column.
+		choices.append_array([Vector2(-.55,-.74),Vector2(.55,-.74),Vector2(-.55,.74),Vector2(.55,.74),
+			Vector2(0,1.),Vector2(0,-1.35),Vector2(-.7,0),Vector2(.7,0)])
+	var max_side:float=(game.table.project(Vector3.RIGHT)-game.table.project(Vector3.ZERO)).length()*.36 if crowded else w+6.
+	for offset in choices:
+		var shift:Vector2=offset*Vector2(w+6,h+5)
+		shift.x=clampf(shift.x,-max_side,max_side)
+		r.position=origin+shift.round()
 		if r.position.y<82 or r.end.y>limit or r.position.x<11 or r.end.x>1219:continue
 		if _reserved(r.grow(2)):continue
 		if not _obscures(r):return r
@@ -224,8 +315,31 @@ func _tags() -> void:
 		var is_boss: bool=u.code.begins_with("B")
 		var chosen: bool=game.selected==u.id
 		var small: bool=u.derived and not chosen and not game.show_all
-		var height:=2.24 if is_boss else 1.16 if u.derived else 1.68 if u.star>=2 else 1.56
-		var p: Vector2=game.table.project(game.table.pieces[u.id].position+Vector3.UP*height)
+		var actor=game.table.pieces[u.id]
+		var height:float=actor.tag_height*actor.scale.y
+		var compact:bool=game.table.in_campaign and not ready and not game.show_all
+		var p: Vector2=game.table.project(actor.position+Vector3.UP*height)
+		if compact and small:
+			# A summon keeps a distinct tiny bar on its own plinth, out of the row behind.
+			p=game.table.project(game.table.pieces[u.id].position)+Vector2(0,12)
+			var pill:=_label_area(p,29.,10.,770 if game.table.reviewing else 807)
+			var mid:=pill.get_center()
+			var team:=_team_ink(u.enemy)
+			var dark:=Color("#07121e")
+			var tail:=Vector2(mid.x-10,mid.y)
+			if mid.distance_to(p)>14:draw_line(mid,p-Vector2(0,8),team,1.2,true)
+			label_rects.append(pill)
+			rect(mid.x-11,mid.y-4,25,8,dark)
+			rect(mid.x-5,mid.y-2,17,4,Color("#45525e"))
+			rect(mid.x-5,mid.y-2,maxf(1.,17.*u.hp/u.max_hp),4,team)
+			if u.shield()>0:rect(mid.x-5,mid.y-2,17.*minf(1.,float(u.shield())/u.max_hp),1.6,PAPER)
+			if u.enemy:
+				diamond(tail.x,tail.y,5.,dark)
+				diamond(tail.x,tail.y,3.2,team)
+			else:
+				draw_circle(tail,5.,dark)
+				draw_circle(tail,3.,team)
+			continue
 		var hp_color:=_team_ink(u.enemy)
 		var name_on: bool=game.show_all or chosen or is_boss or (ready or (game.clock.paused and not crowded)) and not u.derived
 		var status := ""
@@ -251,14 +365,19 @@ func _tags() -> void:
 		var label: String=status if status else u.title
 		var named: bool=name_on or status!=""
 		var radius:=6. if small else 12. if named else 10.
+		if compact:radius=10. if named else 9.
 		var icon_space:=roundf(radius*2.4)
 		var length:=maxf(34.,strong.get_string_size(label,HORIZONTAL_ALIGNMENT_LEFT,-1,_size_pt(15)).x+7) if named else 23. if small else 34. if crowded else 42.
+		if compact and not named:length=27. if crowded else 35.
 		var w:=icon_space+length+3
 		var h:=_size_pt(15)+17. if named else ceilf(2.4*radius)
 		var floor_y:=635 if ready else 770 if game.table.reviewing else 807
+		if compact and not named:
+			h=20.
+			p.y-=1.
 		var r:=_label_area(p,w,h,floor_y)
 		var y:=r.end.y
-		if Vector2(r.get_center().x,y).distance_to(p)>22:
+		if Vector2(r.get_center().x,y).distance_to(p)>(16 if compact else 22):
 			draw_line(r.get_center(),p+Vector2(0,9),Color("#06111dc9"),3,true)
 			draw_line(r.get_center(),p+Vector2(0,9),hp_color,1.4,true)
 		label_rects.append(r)
@@ -313,7 +432,18 @@ func _effects() -> void:
 	var t: float=game.sim_time
 	var seen: Dictionary={}
 	var budget:=4 if crowded else 7
-	for i in range(b.events.size()-1,-1,-1):
+	var order:=[]
+	var normals:=[]
+	for idx in range(b.events.size()-1,-1,-1):
+		var item: Dictionary=b.events[idx]
+		if t-item.tick>=15:break
+		if item.key=="hit":
+			if item.skill in ["attack","reflect","follow","extra","ricochet","burn","pool","breath"] or t-item.tick>=8:
+				normals.append(idx)
+				continue
+		order.append(idx)
+	order.append_array(normals)
+	for i in order:
 		var e: Dictionary=b.events[i]
 		var age:=t-float(e.tick)
 		if age>=15:break
@@ -338,27 +468,18 @@ func _effects() -> void:
 			if show_numbers and "+" in e.msg:
 				_float_text("+"+e.msg.get_slice("+",1),anchor-Vector2(0,74+age*2),17,Color("#9bffbe",fade))
 		elif kind=="hit":
-			var basic: bool=e.skill=="attack"
+			var basic: bool=e.skill=="attack" or e.skill in ["reflect","follow","extra","ricochet"]
 			var victim=b.unit(e.dst)
 			var priority: bool=e.dst==game.selected or e.src==game.selected or e.skill=="stab"
 			var tint:=GOLD if e.absorbed else PAPER if victim.enemy else Color("#ffb98d")
-			var sprite:=FX.Spark.HIT
-			if e.skill in ["U09","E09"]:
-				sprite=FX.Spark.ICE
+			if e.skill in ["U09","thaw","shatter"]:
 				tint=SKY
-			elif e.skill in ["U07","E05","barrel","pool","burn","breath"]:
-				sprite=FX.Spark.FLAME
+			elif e.skill in ["U07","E05","barrel","pool","burn","breath","flare"]:
 				tint=Color("#ffc269")
-			elif e.src and q.distance_to(e.from)<1.6:
-				sprite=FX.Spark.SWEEP
 			var span:=5. if basic else 8.
+			if basic:span=2.5 if e.skill=="reflect" else 3.5 if crowded else 4.
 			if age<span and e.skill not in ["pool","burn","breath"] and (budget>0 or priority):
-				var d: Vector3=world-game.table.pos(e.from) if e.src else Vector3.RIGHT
-				var amount:=age/span
-				var side: float=signf(d.dot(fx.camera_basis.x))
-				var offset: Vector3=fx.camera_basis.x*(-.28*side)+Vector3.UP*(.6+amount*.18)
-				var roll:=side*PI*.5-.8+1.3*amount if sprite==FX.Spark.SWEEP else 0.
-				fx.burst(sprite,world+offset,(.68 if basic else 1.04)*(.9+amount*.21),(.53 if crowded else .78)*(1.-amount),roll)
+				_impact(e,fx,world,age/span,basic)
 				budget-=1
 			if not show_numbers or game.checkpoint and e.skill!="stab":continue
 			if age>(8 if basic else 13):continue
@@ -374,8 +495,9 @@ func draw_field() -> void:
 		if unit.hp<=0:continue
 		active_count+=1
 		var boss: bool=unit.code.begins_with("B")
-		var height:=1.27 if boss else .72 if unit.derived else .96
-		var head: Vector2=game.table.project(game.table.pieces[unit.id].position+Vector3.UP*height)
+		var actor=game.table.pieces[unit.id]
+		var height:float=actor.tag_height*actor.scale.y*(.58 if boss else .63)
+		var head: Vector2=game.table.project(actor.position+Vector3.UP*height)
 		var half:=Vector2(20,16) if boss else Vector2(9,7) if unit.derived else Vector2(13,10)
 		faces.append(Rect2(head-half,half*2.))
 	crowded=active_count>=13 or game.table.zoom<.87

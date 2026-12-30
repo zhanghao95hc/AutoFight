@@ -1,4 +1,5 @@
 extends Node3D
+const Kit=preload("res://src/art/field_kit.gd")
 
 const Landscape = preload("res://src/art/landscape.gd")
 const Piece = preload("res://src/art/piece.gd")
@@ -100,12 +101,14 @@ func align_camera() -> void:
 		scale_px=143.0
 	if in_campaign and framing in ["prep","battle"]:
 		var prep:=framing=="prep"
+		yaw=deg_to_rad(8.+rotation_index*90.)
+		pitch=deg_to_rad(53.)
 		var bottom:=637 if prep else 766 if reviewing else 809
 		var lateral:=absf(cos(yaw))*5+absf(sin(yaw))*4
 		var depth:=(absf(sin(yaw))*5+absf(cos(yaw))*4)*sin(pitch)
 		var room:=(bottom-82.0)*0.5
 		var max_px:=minf((room-29)/(depth+0.1),(367.0 if prep else 530.0)/lateral)
-		scale_px=max_px*minf(.92*zoom,1.0)*(1-.075*smoothstep(0,1,reveal))
+		scale_px=max_px*minf(.95*zoom,1.0)*(1-.075*smoothstep(0,1,reveal))
 		center.y=82+room+22
 		var dx:=maxf(0,(375 if prep else 534)-lateral*scale_px)
 		var dy:=maxf(0,room-28-depth*scale_px)
@@ -165,12 +168,18 @@ func attach(sim) -> void:
 		actor.last_guard=-100
 		actor.last_hit=-100
 		actor.last_swing=-100
+		actor.cast_due=-100
+		actor.charge=0.
+		actor.victorious=false
+		actor.swing_type=""
+		actor.turn_snap=true
 		actor.visible=true
 		actor.pose(u,sim.tick,Vector3.ZERO,ambient,1.0,false,false)
+		if in_campaign and framing in ["prep","battle"]:actor.scale*=Kit.ratio(u)
 	land.sync_tiles(sim.grid)
 
 func _appearance(u) -> Array:
-	return [u.code,u.star,u.branch,u.elite,u.is_copy]
+	return [u.code,u.star,u.branch,u.elite,u.is_copy,u.enemy,u.derived]
 
 func ensure_piece(u) -> void:
 	if not pieces.has(u.id):
@@ -248,12 +257,10 @@ func update_pose(dt: float, time: float, active: bool, selected: int,
 		last_event+=1
 		if e.key=="hit":
 			pieces[e.dst].last_hit=e.tick
-			if e.src:
-				pieces[e.src].last_swing=e.tick
 		if e.key=="guard":
 			pieces[e.src].last_guard=e.tick
-		if e.key=="shield" and e.src:
-			pieces[e.src].last_swing=e.tick
+		if e.src and pieces.has(e.src):
+			pieces[e.src].observe(e,battle.unit(e.src))
 	for u in battle.units:
 		var actor: Piece = pieces[u.id]
 		if u.hp>0 and u.code=="E04" and battle.tick<60:
@@ -287,12 +294,26 @@ func update_pose(dt: float, time: float, active: bool, selected: int,
 				for e in battle.events.slice(maxi(0,battle.events.size()-30)):
 					if e.key=="guard" and e.dst==u.id:
 						face=pos(battle.unit(e.src).pos)-base
+		actor.charge=0.
+		# An avoided breath or toll still completes its release.
+		if u.code=="B03" and battle.hazards.scorch_tick>actor.last_swing:
+			actor.last_swing=battle.hazards.scorch_tick
+			actor.swing_type="breath"
+		if u.code=="B02" and battle.hazards.toll_tick>actor.last_swing:
+			actor.last_swing=battle.hazards.toll_tick
+			actor.swing_type="west"
+		if u.code=="B03" and battle.hazards.breath_due>time:
+			actor.charge=clampf(1.-(battle.hazards.breath_due-time)/36.,0.,1.)
+		if u.code=="B02" and battle.hazards.west_due>time:
+			actor.charge=clampf(1.-(battle.hazards.west_due-time)/20.,0.,1.)
 		if u.code=="B01":
 			face=Vector3.FORWARD*-1
 			actor.crest.visible=not battle.fractured
 			if battle.smash_due>battle.tick:
-				actor.last_swing=battle.smash_due
+				actor.charge=clampf(1.-(battle.smash_due-time)/30.,0.,1.)
 		actor.position=base
 		face.y=0
 		actor.victorious=active and u.hp>0 and battle.outcome==("loss" if u.enemy else "win")
 		actor.pose(u,time,face,ambient,dt,active,selected==u.id)
+		if actor.visible and in_campaign and framing in ["prep","battle"]:
+			actor.scale*=Kit.ratio(u)

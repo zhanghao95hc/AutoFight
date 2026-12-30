@@ -3,7 +3,7 @@ extends Node3D
 # A depth-tested instance per marked cell. A warning can supersede a preview or an
 # impact, never the other way round. Both batches are rebuilt from the displayed tick.
 enum Ground { TINT, RIPPLE, SCORCH, POOL, HUSH, CAST, SMASH, TOLL, BREATH }
-enum Spark { HIT, SWEEP, ICE, FLAME, HEAL, WARD }
+enum Spark { HIT, SWEEP, ICE, FLAME, HEAL, WARD, ARC, DOUBLE, THUMP, PIERCE, SHARD, RUNE, FLARE, QUARREL, EMBER, BOMB, CRYSTAL, LEAF, THORNS }
 const DEPTHS=128
 var tiles: MultiMesh
 var sprites: MultiMesh
@@ -96,9 +96,9 @@ func flush(table) -> void:
 	tiles.visible_instance_count=i
 	sprites.visible_instance_count=impacts
 
-func burst(id: int,p: Vector3,diameter: float,opacity: float,roll:=0.) -> void:
+func burst(id: int,p: Vector3,diameter: float,opacity: float,roll:=0.,phase:=0.,hostile:=false) -> void:
 	if opacity<=.01 or impacts>=DEPTHS:return
 	var basis:=camera_basis*Basis(Vector3.BACK,roll)*Basis.from_scale(Vector3.ONE*diameter)
 	sprites.set_instance_transform(impacts,Transform3D(basis,p))
-	sprites.set_instance_custom_data(impacts,Color(id,opacity*(.46 if calm else 1.),0.,0.))
+	sprites.set_instance_custom_data(impacts,Color(id,opacity*(.46 if calm else 1.),phase,(2. if assist else 1.) if hostile else 0.))
 	impacts+=1

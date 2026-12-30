@@ -62,6 +62,9 @@ if ($Windowed) {
     foreach ($size in '1280x720','1920x1080','2560x1440') {
         foreach ($test in 'presentation','p5_ui','p5_review','p6_seek') { Invoke-AutoFightCheck $test $size }
     }
+    Invoke-AutoFightCheck 'field_motion' '1600x900'
+    Invoke-AutoFightCheck 'field_signals' '1600x900'
+    Invoke-AutoFightCheck 'field_clarity' '1280x720' 'mask'
     Invoke-AutoFightCheck 'feedback' '2100x900'
     Invoke-AutoFightCheck 'first_play' '1280x720' '--self-test'
 }
