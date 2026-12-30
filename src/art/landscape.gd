@@ -9,6 +9,7 @@ const SOD = ["#6f894d","#7c9852","#799354","#698651","#849754"]
 const EARTH = ["#b19162","#bd9d6d","#b59264","#aa8a57"]
 var rng := RandomNumberGenerator.new()
 var forms := Forms.new()
+var pigment:=preload("res://src/art/pigments.gd").new()
 var glints: Node3D
 var mill: Node3D
 var sails: Node3D
@@ -68,14 +69,22 @@ func _bridge() -> void:
 				forms.rod(mid,p+Vector3(0,0.22,0.91),0.035,Color("#d5ae6f"))
 	for i in 12:
 		var z := (i-5.5)/6.0
-		forms.box(Vector3(0,-0.02,z),Vector3(_r(1.88,1.99),0.12,0.153),_pick(WOOD))
+		var w:=_r(1.88,1.99)
+		forms.box(Vector3(0,-0.02,z),Vector3(w,0.12,0.153),_pick(WOOD))
+		pigment.bridge(z,w)
 		for d in [-1,1]:
 			forms.post(Vector3(0.79*d,0.047,z),Vector3(0.038,0.018,0.038),Color("#392e23"))
-		for j in 4:
-			forms.box(Vector3(_r(-0.68,0.68),0.042,z+_r(-0.05,0.05)),Vector3(_r(0.08,0.40),0.003,0.008),Color("#72482f"))
+
 
 func _water() -> void:
-	forms.box(Vector3(0,-0.26,0),Vector3(66,0.34,2.02),Color("#12687a"))
+	forms.box(Vector3(0,-0.25,0),Vector3(66,0.34,2.02),Color("#195871"))
+	for side in [-1,1]:
+		for i in 4:
+			var x: float=(1.5+i)*side
+			for d in [-1,1]:
+				forms.box(Vector3(x,-.066,d*.948),Vector3(.82,.013,.036),Color("#87ced6"))
+			for j in 2:
+				forms.box(Vector3(x+.132*side,-.066,-.5+j),Vector3(.022,.017,.97),Color("#4b8799"))
 	var ripples := Forms.new()
 	for i in 450:
 		var p := Vector3(_r(-10,10),-0.077,_r(-0.98,0.98))
@@ -121,7 +130,10 @@ func _tile(cell: Vector2i, grid: Grid) -> void:
 		for i in 4:
 			wall.box(Vector3.UP*(0.13+i*0.26),Vector3(0.91 if i%2==0 else 0.98,0.25,0.89),_pick(ROCK))
 		wall.box(Vector3.UP*1.09,Vector3(1.0,0.105,0.97),Color("#37393a"))
-		for side in [-1,1]:wall.box(Vector3(.29*side,1.15,0),Vector3(.09,.025,.71),Color("#917755"))
+		for side in [-1,1]:
+			wall.box(Vector3(0,1.15,0),Vector3(.805,.025,.084),Color("#fff0c7"),Vector3(0,45*side,0))
+			wall.box(Vector3(0,.895,.449*side),Vector3(.76,.108,.05),Color("#b89a6e"))
+			wall.box(Vector3(.46*side,.895,0),Vector3(.05,.108,.76),Color("#b89a6e"))
 		wall.bake(column)
 	elif t=="barrel":
 		var node:=Node3D.new()
@@ -156,11 +168,8 @@ func _tile(cell: Vector2i, grid: Grid) -> void:
 				forms.box(chevron+Vector3.UP*.013,Vector3(.30,.014,.052),Color("#fff3ac"),Vector3(0,-31*side,0))
 	else:
 		forms.box(p-Vector3.UP*0.28,Vector3(0.993,0.47,0.993),Color("#6e5940"))
-	forms.box(p-Vector3.UP*0.05,Vector3(0.977,0.10,0.977),c)
-	for i in 18:
-		var at := p + Vector3(_r(-0.42,0.42),0.002,_r(-0.43,0.43))
-		var mult := _r(0.90,1.09)
-		forms.box(at,Vector3(_r(0.025,0.124),0.004,_r(0.022,0.075)),Color(c.r*mult,c.g*mult,c.b*mult),Vector3(0,_r(-36,45),0))
+	forms.box(p-Vector3.UP*.05,Vector3(.977,.10,.977),c.darkened(.51))
+	pigment.top(p,grid.map_id,t,path,c)
 	if t=="rune":
 		var glow:=Color("#83fbff") if grid.map_id=="M03" else Color("#ffbc5e")
 		forms.post(p+Vector3.UP*0.012,Vector3(0.93,0.022,0.93),Color("#303445"))
@@ -171,15 +180,32 @@ func _tile(cell: Vector2i, grid: Grid) -> void:
 			forms.box(p+Vector3(0.28*cos(a),0.046,0.28*sin(a)),Vector3(0.13,0.011,0.035),glow,Vector3(0,-45*i,0))
 		forms.box(p+Vector3.UP*0.044,Vector3(0.2,0.018,0.2),glow,Vector3(0,45,0))
 	elif t=="meadow":
-		for i in 32:
-			_tuft(p+Vector3(_r(-0.43,0.43),0,_r(-0.42,0.42)),_r(0.19,0.35))
-	elif t!="hill":
-		for i in (1 if path else 3):
-			var at := p+Vector3(_r(-0.4,0.4),0,_r(0.30,0.43)*(-1 if rng.randf()<0.5 else 1))
-			if path:
-				_stone(at,_r(0.04,0.08))
-			else:
-				_tuft(at,_r(0.065,0.16))
+		for i in 28:
+			var angle:=TAU*i/28
+			_tuft(p+Vector3(sin(angle),0,cos(angle))*_r(.26,.44),_r(.15,.29))
+		for i in [-1,0,1]:
+			forms.point(p+Vector3(.1*i,.024,0.),Vector3(.10,.26,.033),Color("#deedb2"),Vector3(90,0,-32*i))
+
+func _border(river: bool) -> void:
+	# Parquet slab with inset brass rulers. A break at the river keeps its flow visible.
+	var edge:=Color("#1d2935")
+	var alloy:=Color("#d5b677")
+	for side in [-1,1]:
+		for i in 10:
+			var p:=Vector3(i-4.5,-.045,side*4.058)
+			forms.box(p,Vector3(.999,.112,.113),edge)
+			forms.box(p+Vector3.UP*.063,Vector3(.99,.022,.025),alloy)
+			forms.post(p+Vector3(.49,.067,0),Vector3(.065,.044,.065),alloy)
+		for j in 8:
+			if river and j in [3,4]:continue
+			var p:=Vector3(side*5.058,-.045,j-3.5)
+			forms.box(p,Vector3(.113,.112,.999),edge)
+			forms.box(p+Vector3.UP*.063,Vector3(.025,.022,.99),alloy)
+			forms.post(p+Vector3(0,.067,.49),Vector3(.065,.044,.065),alloy)
+		for d in [-1,1]:
+			var p:=Vector3(5.046*side,.025,4.046*d)
+			forms.box(p,Vector3(.208,.065,.208),alloy,Vector3(0,45,0))
+			forms.box(p+Vector3.UP*.036,Vector3(.128,.025,.128),edge,Vector3(0,45,0))
 
 func build(grid: Grid) -> void:
 	rng.seed = 2605 if grid.map_id=="M02" else 1203
@@ -251,6 +277,7 @@ func build(grid: Grid) -> void:
 			forms=edges[3 if sign_x<0 else 1]
 			_flag(Vector3(sign_x*5.6,-0.12,d*2.6),d<0)
 		forms=plain
+	_border(river)
 	forms.bake(self)
 	if keep:
 		forms=edges[2]
@@ -258,6 +285,7 @@ func build(grid: Grid) -> void:
 		if hot:_foundry(grid.map_id=="M04")
 		else:_mist()
 	for i in 4:edges[i].bake(skyline[i])
+	pigment.bake(self)
 
 func expose_units(turn: int,sim,dt: float) -> void:
 	if walls.is_empty():return
@@ -309,7 +337,7 @@ func _foundry(refinery: bool) -> void:
 func _mist() -> void:
 	for side in [-1,1]:
 		var bank:=Node3D.new()
-		bank.position=Vector3(6.7*side,.16,0)
+		bank.position=Vector3(7.1*side,.16,0)
 		add_child(bank)
 		curtains.append(bank)
 		for i in 12:
@@ -318,7 +346,7 @@ func _mist() -> void:
 			blob.radial_segments=12
 			blob.rings=5
 			var haze:=StandardMaterial3D.new()
-			haze.albedo_color=Color("#ccebf212")
+			haze.albedo_color=Color("#94c3e20a")
 			haze.transparency=BaseMaterial3D.TRANSPARENCY_ALPHA
 			haze.shading_mode=BaseMaterial3D.SHADING_MODE_UNSHADED
 			blob.material=haze

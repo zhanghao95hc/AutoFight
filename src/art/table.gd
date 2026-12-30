@@ -4,6 +4,7 @@ const Landscape = preload("res://src/art/landscape.gd")
 const Piece = preload("res://src/art/piece.gd")
 const Grid = preload("res://src/core/grid.gd")
 
+var signals:=preload("res://src/art/board_fx.gd").new()
 var camera := Camera3D.new()
 var landing_mark := MeshInstance3D.new()
 var land: Landscape
@@ -59,6 +60,7 @@ func _ready() -> void:
 	fill.light_color=Color("#cadfff")
 	add_child(fill)
 	add_child(camera)
+	add_child(signals)
 	camera.projection=Camera3D.PROJECTION_ORTHOGONAL
 	camera.far=48.0
 	camera.current=true
@@ -137,6 +139,7 @@ func _light_region(id: String) -> void:
 	fill.light_energy=colors[3]
 
 func attach(sim) -> void:
+	signals.reset()
 	grid = sim.grid
 	battle = sim
 	last_event=0
@@ -223,6 +226,7 @@ func pick(xy: Vector2, allies_only := false) -> int:
 
 func update_pose(dt: float, time: float, active: bool, selected: int,
 		drag_id: int, hovered: Vector2i, preflight := -1.0) -> void:
+	if framing in ["beacon","title"]:signals.reset()
 	ambient += dt
 	if reveal>0:
 		reveal=maxf(0,reveal-dt*1.3) if framing=="prep" and not drag_id else 0.0

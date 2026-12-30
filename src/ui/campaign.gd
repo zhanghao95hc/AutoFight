@@ -122,20 +122,49 @@ func _aim(src: Vector2,dst: Vector2) -> void:
 		draw_polyline(mark,Color("#4b141c"),5,true)
 		draw_polyline(mark,PAPER if ratio==pulse else tone,2.6,true)
 
+var field_alarms: Array=[]
+
+# Copy only the presentation data. The encounter reports active pools and upcoming
+# ignitions under the same name, with active pools at the end of the array.
+func _threats(b) -> Array:
+	var list: Array=b.hazards.warnings(b)
+	var active: int=list.size()-b.hazards.pools.size()
+	for i in list.size():
+		var a: Array=list[i]
+		if i>=active:
+			a[2]="余火"
+			a.append(b.hazards.pools[i-active].p)
+		elif a[0]:
+			var center: Vector2i=a[0][floori(a[0].size()*.5)]
+			for u in b.units:
+				if u.hp and u.act==u.code and u.aim_line==a[0]:
+					center=u.mark if u.code=="E14" else u.pos if u.code in ["E06","E15"] else center
+					break
+			a.append(center)
+	if b.smash_due:
+		list.push_front([[],b.smash_due,"砸地"])
+	for u in b.units:
+		if u.hp>0 and u.act=="E05":list.insert(list.size()-b.hazards.pools.size(),[[],u.due,"火祭",u.mark])
+	return list
+
 func _alarms() -> void:
-	super._alarms()
 	if game.page!="field":
+		super._alarms()
 		return
 	var b=game.sim
-	if game.phase!="ready":
+	if game.phase=="ready":
+		keep_clear.append(Rect2(22,94,221,379))
+	else:
 		_boss_impacts(b)
 		if game.warning_active:keep_clear.append(Rect2(381,80,468,49))
-		if b.hazards.bells or b.hazards.dragon or b.boss_id:
+		if b.hazards.bells or b.hazards.dragon or b.boss_id and not game.replay_only:
 			keep_clear.append(Rect2(23,93,346,150 if b.hazards.bells else 125))
+		if game.table.reviewing:keep_clear.append(Rect2(0,767,1226,50))
+	super._alarms()
 	if game.phase=="battle" and b.tick%20<6 and not game.profile.prefs.calm:
 		for cell in b.grid.tiles:
 			if b.grid.tiles[cell]=="rune":
-				ring(game.table.screen(cell),16+b.tick%20*2,TEAL,2.0)
+				game.table.signals.cell(cell,FX.Ground.RIPPLE,TEAL,.45,1.-b.tick%20/6.)
 	if game.phase=="ready" and (game.preview or b.unit(game.selected).code.begins_with("B")):
 		var predicted: Array=[]
 		if b.hazards.dragon and journey.front():
@@ -161,24 +190,18 @@ func _alarms() -> void:
 			tile(p,Color("#ff881444"),GOLD,1.8)
 		if predicted:
 			stroked("当前站位预测",game.table.screen(predicted[0])+Vector2(0,-14),15,GOLD)
-	for alarm in b.hazards.warnings(b):
+	field_alarms=_threats(b)
+	for i in field_alarms.size():
+		var alarm: Array=field_alarms[i]
+		var type: int={"龙息":FX.Ground.BREATH,"西钟":FX.Ground.TOLL,"拨钟":FX.Ground.TOLL,"缄默":FX.Ground.HUSH,"震地":FX.Ground.SMASH,"余火":FX.Ground.POOL}.get(alarm[2],FX.Ground.CAST)
 		for p in alarm[0]:
-			var heat:=Color("#ffab39") if accessible else Color("#ff7c3a")
-			tile(p,Color(heat,.36),GOLD if accessible else Color("#ffbd7b"),2.)
-			if alarm[2]=="龙息":
-				var start: Vector2=game.table.screen(p)
-				var dir:=1 if p.y==b.hazards.breath_rows.max() else -1
-				for side in ([dir] if b.hazards.breath_rows.size()>1 else [-1,1]):
-					var delta: Vector2=game.table.screen(p,Vector3(0,0,0.44*side))-start
-					var span:=delta.normalized().orthogonal()*7
-					var teeth:=PackedVector2Array([start+delta-span*3,start+delta*.70-span*2,start+delta-span,start+delta*.70,start+delta+span,start+delta*.70+span*2,start+delta+span*3])
-					draw_polyline(teeth,Color("#672424"),4,true)
-					draw_polyline(teeth,GOLD,2.,true)
-					var arrowhead:=PackedVector2Array([start+delta*.13-span,start+delta*.59,start+delta*.13+span])
-					draw_polyline(arrowhead,Color("#62261c"),5,true)
-					draw_polyline(arrowhead,PAPER,2.6,true)
-		if alarm[0] and alarm[2]!="龙息":
-			_callout("%s   %.1f 秒"%[alarm[2],maxi(0,alarm[1]-b.tick)/20.0],game.table.screen(alarm[0][floori(alarm[0].size()/2.0)])+Vector2(0,9))
+			var dir:=0.
+			if type==FX.Ground.BREATH and b.hazards.breath_rows.size()>1:
+				dir=1. if p.y==b.hazards.breath_rows.max() else -1.
+			warning(p,type,alarm[1]-b.tick,dir)
+		if i>0 and alarm.size()>3:
+			var loc: Vector2i=alarm[3]
+			_callout("%s  %s  %.1f 秒"%[alarm[2],Grid.label(loc),maxi(0,alarm[1]-b.tick)*.05],Vector2(1045,131+42*(i-1)))
 	for bell in b.hazards.bells:
 		if bell.stopped:
 			_callout("停钟  %.2f"%((bell.stopped-b.tick)/20.0),game.table.screen(bell.pos),TEAL)
@@ -190,9 +213,8 @@ func _alarms() -> void:
 		var impact: bool=b.smash_due>0
 		for y in range(3,6):
 			for x in [4,5]:
-				tile(Vector2i(x,y),Color("#ea3a0ca1" if impact else "#e5391022"),DANGER,2.0)
-		if impact:
-			_callout("砸地   %.1f 秒"%((b.smash_due-b.tick)/20.0),game.table.screen(Grid.cell("E5"))+Vector2(40,8))
+				if impact:warning(Vector2i(x,y),FX.Ground.SMASH,b.smash_due-b.tick)
+				else:tile(Vector2i(x,y),Color("#e5391022"),DANGER,2.0)
 	for u in b.units:
 		if u.hp>0 and u.code=="E05" and (u.act=="E05" or game.phase=="ready"):
 			var mark: Vector2i=u.mark if u.act=="E05" else b._dense(u,20)
@@ -200,32 +222,30 @@ func _alarms() -> void:
 				continue
 			for y in range(maxi(0,mark.y-1),mini(8,mark.y+2)):
 				for x in range(maxi(0,mark.x-1),mini(10,mark.x+2)):
-					tile(Vector2i(x,y),Color("#ff92442a" if game.phase=="ready" else "#fb52117a"),Color("#ffa047"),2)
-			_callout("火祭",game.table.screen(mark)+Vector2(0,25))
+					if game.phase=="ready":tile(Vector2i(x,y),Color("#ff92442a"),Color("#ffa047"),2)
+					else:warning(Vector2i(x,y),FX.Ground.CAST,u.due-b.tick)
+			if game.phase=="ready":_callout("火祭",game.table.screen(mark)+Vector2(0,25))
 		if game.details_open and u.id==game.selected and game.phase=="ready" and u.enemy and not game.preview:
 			var focus: int=game.plans[u.id].get("focus",0)
 			if focus and u.code not in ["E04","E05"]:
 				_aim(foot(u.id),foot(focus))
 		if u.act=="E07" and b.alive(u.target):
 			arrow(foot(u.id),foot(u.target),Color("#a1ffc0"),true)
-		if u.act=="E06":
-			for q in u.aim_line:tile(q,Color.TRANSPARENT,PAPER,1.7)
 		if u.cmd=="C06" and b.alive(u.ward) and (game.phase=="ready" or game.show_all):
 			arrow(foot(u.id),foot(u.ward),SKY,true)
+	var b_fx: FX=game.table.signals
 	for i in range(b.events.size()-1,-1,-1):
 		var e: Dictionary=b.events[i]
 		var age: int=b.tick-e.tick
-		if age>12 or low_flash:
-			break
-		if e.key=="cast" and e.skill=="smash":
-			for cell in ["E4","F4","E5","F5","E6","F6"]:
-				var at: Vector2=game.table.screen(Grid.cell(cell))
-				ring(at,8+age*3.2,Color(GOLD,1-age/13.),3.2)
-				for j in 4:
-					var chip:=at+Vector2.from_angle(j*TAU/4+.5)*age*2.9-Vector2(0,35*sin(PI*age/13.))
-					diamond(chip.x,chip.y,5-age*.32,Color("#c99b69"))
-		if e.key=="blast":
-			ring(game.table.screen(e.cell),20+age*8.0,Color(GOLD,1-age/13.0),6)
+		if age>12:break
+		var smash: bool=e.key=="cast" and e.skill=="smash"
+		if not smash and e.key!="blast":continue
+		var cells: Array=[e.cell] if not smash else [Vector2i(4,3),Vector2i(5,3),Vector2i(4,4),Vector2i(5,4),Vector2i(4,5),Vector2i(5,5)]
+		var fade:=1.-age/13.
+		for q in cells:
+			b_fx.cell(q,FX.Ground.RIPPLE,GOLD,fade,fade)
+			if age<7 and not low_flash:
+				b_fx.burst(FX.Spark.HIT if smash else FX.Spark.FLAME,game.table.pos(q)+Vector3.UP*(.18+age*.05),.8 if smash else 1.45,.62*(1.-age/7.))
 
 func _prepare_panel() -> void:
 	wash(Rect2(1226,74,374,826),Color("#122a39"),DEEP)
@@ -234,13 +254,13 @@ func _prepare_panel() -> void:
 	var u=game.sim.unit(game.inspect_id)
 	var code: String=spec.code if spec else u.code
 	var stats: Array=Roster.STATS[code]
-	var color:=TEAL if spec else DANGER
+	var color:=_team_ink(not spec and u.enemy)
 	wash(Rect2(1227,74,373,126),Color(color,.13),Color(color,0),true)
-	insignia(code+(spec.branch if spec else ""),Vector2(X+24,127),29,color)
+	crest(code,Vector2(X+24,127),26,not spec and u.enemy,code.begins_with("B"))
 	tx(DB.title(spec) if spec else u.title,X+66,135,26,PAPER,188,HORIZONTAL_ALIGNMENT_LEFT,1)
 	tx(["","一星","二星","三星"][spec.star] if spec else ("精英" if u.elite else "敌军" if u.enemy else "镜像" if u.is_copy else "召唤"),X,134,17,GOLD,W,END)
 	var cell: String=Grid.label(u.pos) if u else "待命"
-	tx((DB.ROLES[code] if spec else "敌军情报" if u.enemy else "双生之镜")+"    /    "+cell,X,176,16,color,207)
+	tx((DB.ROLES[code] if spec else Kit.NAMES[Kit.badge(code)]+" · 敌军" if u.enemy else "双生之镜")+"    /    "+cell,X,176,16,color,207)
 	if spec:
 		button("bag",X+211,149,108,38,"装备  %d/2"%spec.gear.size(),0,15)
 	rule(X,201,W)
@@ -360,7 +380,8 @@ func _market() -> void:
 		tx(DB.name_of(id),x+85,773,19,PAPER,85,HORIZONTAL_ALIGNMENT_LEFT,1)
 		coin(Vector2(x+96,799),9,GOLD if state.gold>=3 else DANGER)
 		tx("3 金",x+112,805,17,GOLD if state.gold>=3 else DANGER,56,HORIZONTAL_ALIGNMENT_LEFT,1)
-		tx(DB.ROLES[id],x+10,836,16,DIM,156,MID)
+		role_icon(id,Vector2(x+24,829),10,accent)
+		tx(DB.ROLES[id],x+40,836,16,PAPER,127,MID)
 		rule(x+9,845,160,Color(accent,.5))
 		if count:
 			tx("可进阶" if count>=2 else "已持有",x+13,868,16,accent,85)
@@ -406,6 +427,10 @@ func _guide(compact: bool) -> void:
 		button("drawer:hint",24,98,207,44,short+"  ＋",1,15)
 	else:
 		_hint(compact)
+	if compact and game.drawer!="hint":
+		panel_box(24,386,218,82,Color("#081920e5"))
+		_legend(59,409)
+		tx("金点表示星级",39,454,15,GOLD,188,MID)
 	_inventory()
 
 func _is_tutorial() -> bool:
@@ -474,8 +499,17 @@ func _inventory() -> void:
 		rect(19,586,242,40,Color("#08181eee"))
 		tx(Grid.label(p)+"   "+Grid.NAMES[ground]+"  "+tip,33,612,16,PAPER,220)
 
-func _battle_badge(u,p: Vector2,c: Color) -> void:
-	insignia(u.code+u.branch,p,30,c)
+func _battle_badge(u,p: Vector2,_c: Color) -> void:
+	crest(u.code,p,26,u.enemy,u.code.begins_with("B") or u.elite)
+	if not u.enemy and not u.derived:
+		for j in u.star:diamond(p.x+13*(j-.5*(u.star-1)),p.y+27,5,GOLD)
+
+func _legend(x: int,y: int) -> void:
+	draw_circle(Vector2(x,y),9,_team_ink(false),false,3.,true)
+	tx("我方",x+18,y+7,16,PAPER,52)
+	diamond(x+85,y,11,_team_ink(true))
+	diamond(x+85,y,6,DEEP)
+	tx("敌军",x+105,y+7,16,PAPER,52)
 
 func _in_battle() -> void:
 	_side()
@@ -522,6 +556,7 @@ func _in_battle() -> void:
 			button("records",656,834,166,46,"全部战斗",0)
 			button("review",952,834,232,46,"回看全场" if state.last.win else "回看首次减员",1)
 	else:
+		_legend(846,857)
 		for i in 4:
 			button("speed:"+str(i),466+i*90,834,79,46,["0.5×","1×","2×","4×"][i],1 if game.clock.speed==game.SPEEDS[i] else 0,17)
 		if not game.official:
@@ -1061,7 +1096,7 @@ func _camera_pad() -> void:
 	button("all",85,y+53,96,38,"全场",1 if game.show_all else 3,16)
 	button("zoom:0.08",187,y+53,47,38,"＋",0,19)
 	if game.warning_active and game.phase=="battle":
-		var alarms: Array=game.sim.hazards.warnings(game.sim)
+		var alarms:=field_alarms
 		var mark: String=alarms[0][2] if alarms else "砸地" if game.sim.smash_due else "突袭 / 范围攻击"
 		var due: int=alarms[0][1] if alarms else game.sim.smash_due
 		if not due:
@@ -1070,6 +1105,14 @@ func _camera_pad() -> void:
 					mark="火祭" if u.act=="E05" else "刃鸦落地"
 					due=u.due
 					break
+		if mark=="龙息":
+			var rows:=PackedStringArray()
+			for row in game.sim.hazards.breath_rows:rows.append(str(row+1))
+			mark+="  第"+"、".join(rows)+"行"
+		elif mark in ["西钟","拨钟"]:mark+="  "+char(65+alarms[0][3].x)+"列"
+		elif mark=="砸地":mark+="  E4–F6"
+		elif alarms and alarms[0].size()>3:
+			mark+="  "+Grid.label(alarms[0][3])
 		var interval: String="   %.2f 秒"%((due-game.sim.tick)*.05) if due else ""
 		var signal_color:=Color("#ffb548") if accessible else Color("#ff905d")
 		var strip:=Rect2(389,84,450,41)
@@ -1082,32 +1125,20 @@ func _camera_pad() -> void:
 func _boss_impacts(b) -> void:
 	var h=b.hazards
 	var time: float=game.sim_time
+	var fx: FX=game.table.signals
 	var strike: float=time-h.toll_tick
 	if strike>=0 and strike<12 and h.west_col>=0:
-		var hue:=Color(SKY,(1-strike/12.)*(.35 if low_flash else .9))
+		var strength: float=1.-strike/12.
 		for y in 8:
-			var point: Vector2=game.table.screen(Vector2i(h.west_col,y))
-			ring(point,10+strike*2.5,hue,3.)
-			if not low_flash:
-				draw_line(point,point-Vector2(0,52-strike*3),hue,3.,true)
+			fx.cell(Vector2i(h.west_col,y),FX.Ground.RIPPLE,SKY,strength,strength)
 	var age: float=time-h.scorch_tick
 	if not h.dragon or age<0 or age>=16:return
-	var source: Vector2=game.table.screen(h.dragon.pos,Vector3(0,1.32,.7))
+	var fade:=1.-age/16.
 	for row in h.scorch_rows:
-		var fade: float=1.-age/16.
 		for x in 10:
-			var cell:=Vector2i(x,row)
-			tile(cell,Color("#f54b14",.41*fade),Color(GOLD,.62*fade),2.)
-			if low_flash:continue
-			var q: Vector2=game.table.screen(cell)
-			if age<6 and x%2==0:
-				var axis:=source.direction_to(q).orthogonal()
-				var near:=source.lerp(q,age/6.)
-				var tip:=PackedVector2Array([near-axis*6,q-axis*39,q+axis*39,near+axis*6])
-				draw_colored_polygon(tip,Color("#ff7524",.56*(1-age/6.)))
-			for j in (2 if game.clock.speed>1 else 5):
-				var p:=q+Vector2(10.0*(j-2),7*sin(x+j))
-				var strength: float=(34.+17.*sin(x*8+j*9+age*1.3))*fade
-				var end:=p+Vector2(7.*cos(age+x+j),-strength)
-				draw_colored_polygon(PackedVector2Array([p+Vector2(-11,0),end,p+Vector2(11,0)]),Color("#ff8125",.80*fade))
-				draw_line(p,p.lerp(end,.63),Color("#ffe891",fade),4,true)
+			var q:=Vector2i(x,row)
+			fx.cell(q,FX.Ground.SCORCH,Color("#ff5524"),fade,fade)
+			if low_flash or age>=11:continue
+			var size: float=(.76+.18*sin(x*34.+row*8.))*(1.-age/17.)
+			var origin: Vector3=game.table.pos(q)+Vector3.UP*(size*.34+age*.014)
+			fx.burst(FX.Spark.FLAME,origin,size,.66*fade,.15*sin(x*3.+age*.2))

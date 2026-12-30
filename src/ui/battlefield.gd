@@ -6,17 +6,22 @@ var low_flash:=false
 var overlay_hits: Array=[]
 var tag_count:=0
 var label_rects: Array[Rect2]=[]
+var faces: Array[Rect2]=[]
 var keep_clear: Array[Rect2]=[]
 var callouts: Array=[]
 
-func tile(q: Vector2i, col: Color, edge: Color, thickness := 1.0, margin := 0.48) -> void:
-	var points:=PackedVector2Array()
-	for d in [Vector2(-1,-1),Vector2(1,-1),Vector2(1,1),Vector2(-1,1)]:
-		points.append(game.table.screen(q,Vector3(d.x*margin,0.025,d.y*margin)))
-	if col.a:
-		draw_colored_polygon(points,col)
-	points.append(points[0])
-	draw_polyline(points,edge,thickness,true)
+const FX=preload("res://src/art/board_fx.gd")
+const Kit=preload("res://src/art/field_kit.gd")
+var crowded:=false
+var active_count:=0
+
+func tile(q: Vector2i,col: Color,edge: Color,thickness:=1.0,_margin:=.48) -> void:
+	game.table.signals.cell(q,FX.Ground.TINT,edge,col.a,thickness)
+
+func warning(q: Vector2i,kind: int,remaining: int,dir:=0.) -> void:
+	var pulse:=.5 if low_flash else .5+.5*sin(remaining*.37)
+	var hue:=Color("#ff6328") if kind!=FX.Ground.POOL else Color("#ff9925")
+	game.table.signals.cell(q,kind,hue,.32 if kind!=FX.Ground.POOL else .21,pulse,dir)
 
 func foot(id: int) -> Vector2:
 	return game.table.project(game.table.pieces[id].position)
@@ -50,14 +55,8 @@ func _cells() -> void:
 				shade=Color("#fff6c554") if legal else Color("#fb352956")
 				edge=PAPER if legal else DANGER
 			if ready or show_reach or p==game.hover_cell:
-				tile(p,shade,edge,2.5 if p==game.hover_cell else 1.0,0.493)
-	if ready and not sim.drill:
-		for x in 10:
-			var q:=Vector2i(x,5)
-			var a: Vector2=game.table.screen(q,Vector3(-.47,.04,-.485))
-			var z: Vector2=game.table.screen(q,Vector3(.47,.04,-.485))
-			draw_line(a,z,Color("#093c4f"),4.0,true)
-			draw_line(a,z,SKY if accessible else TEAL,2.4,true)
+				var frontier:=1. if ready and not sim.drill and y==5 else 0.
+				game.table.signals.cell(p,FX.Ground.TINT,edge,shade.a,2.5 if p==game.hover_cell else 1.,frontier)
 	if coordinates or game.preview or game.show_all or game.drag_id or sim.drill:
 		for x in 10:
 			var pos: Vector2=game.table.screen(Vector2i(x,0),Vector3(0,0,-0.66))
@@ -66,9 +65,7 @@ func _cells() -> void:
 			var pos: Vector2=game.table.screen(Vector2i(0,y),Vector3(-0.67,0,0))
 			stroked(str(y+1),Vector2(pos.x,clampf(pos.y+4,98,631 if ready else 765)),15,PAPER)
 	if u.hp>0:
-		var point := foot(u.id)
-		ring(point,42,Color("#142022bb"),6)
-		ring(point,42,GOLD if not u.enemy else DANGER,3)
+		game.table.signals.select_piece(game.table.pieces[u.id].position,_team_ink(true) if u.enemy else GOLD,u.code.begins_with("B"))
 		if game.choosing:
 			for v in sim.units:
 				if not v.enemy and v!=u:
@@ -110,17 +107,17 @@ func _alarms() -> void:
 				tile(landing,Color.TRANSPARENT,Color("#ff8056"),2.3,0.44)
 				if game.preview or u.act=="leap" or game.show_all:
 					arrow(foot(u.id),p,DANGER,true)
-				var x:=p.x+60 if p.x<1030 else p.x-154
-				var y:=p.y-18
-				if ready_for_small_board():
-					x=p.x-222 if p.x<612 else p.x+126
-					y=p.y+7
-				var edge:=x if x>p.x else x+94
-				draw_line(p+Vector2(31 if x>p.x else -31,0),Vector2(edge,y+14),Color("#ff8056"),2.5,true)
-				keep_clear.append(Rect2(x,y,94,28))
-				rect(x,y,94,28,Color("#471d18eb"))
-				rim(Rect2(x,y,94,28),DANGER)
-				tx(Grid.label(landing)+("  落点" if game.phase=="ready" else "  %.1f 秒"%((60-b.tick)*0.05)),x,y+19,14,PAPER,94,MID,1)
+				var text:=Grid.label(landing)+("  落点" if game.phase=="ready" else "  %.1f 秒"%((60-b.tick)*0.05))
+				var side: float=-1. if p.x<612 else 1.
+				var gap:=92. if ready_for_small_board() else 123.
+				var origin:=p+Vector2(gap*side,14.)
+				var length:=strong.get_string_size(text,HORIZONTAL_ALIGNMENT_LEFT,-1,_size_pt(16)).x+24
+				var box:=_label_area(origin,length,34.,632 if ready_for_small_board() else 760)
+				var tip:=box.get_center()
+				draw_line(p+p.direction_to(tip)*22,tip,Color("#291319"),4.5,true)
+				draw_line(p+p.direction_to(tip)*22,tip,_team_ink(true),2.5,true)
+				callouts.append([box,text,_team_ink(true)])
+				keep_clear.append(box)
 		if u.act=="E02" or u.act=="stab":
 			arrow(foot(u.id),foot(u.target),DANGER)
 			ring(foot(u.target),39,DANGER,3)
@@ -146,11 +143,24 @@ func _reserved(r: Rect2) -> bool:
 		if item.intersects(r):return true
 	return false
 
-# Search near the model first, then fan out for a crowd at the edge of a rotated board.
+func _obscures(r: Rect2) -> bool:
+	for box in faces:
+		if box.intersects(r):return true
+	return false
+
+# Keep the bar over its owner. A small sideways shift is preferable to covering a
+# neighboring face. In tight groups a second pass relaxes only the face margin.
 func _label_area(p: Vector2,w: float,h: float,limit: float) -> Rect2:
 	var origin:=Vector2(clampf(roundf(p.x-w*.5),11,1219-w),clampf(roundf(p.y-h+7),82,limit-h))
 	var r:=Rect2(origin,Vector2(w,h))
-	if not _reserved(r.grow(2)):return r
+	var fallback:=Rect2()
+	for offset in [Vector2.ZERO,Vector2(-.25,0),Vector2(.25,0),Vector2(0,-.5),Vector2(-.5,0),Vector2(.5,0),Vector2(0,-1),Vector2(-.5,-1),Vector2(.5,-1),Vector2(0,.35),Vector2(-.8,0),Vector2(.8,0),Vector2(0,-1.5)]:
+		r.position=origin+(offset*Vector2(w+6,h+5)).round()
+		if r.position.y<82 or r.end.y>limit or r.position.x<11 or r.end.x>1219:continue
+		if _reserved(r.grow(2)):continue
+		if not _obscures(r):return r
+		if not fallback.has_area():fallback=r
+	if fallback.has_area():return fallback
 	for i in range(1,13):
 		for col in range(-i,i+1):
 			var row:=i-absi(col)
@@ -161,15 +171,63 @@ func _label_area(p: Vector2,w: float,h: float,limit: float) -> Rect2:
 				if not _reserved(r.grow(2)):return r
 	return Rect2(origin,r.size)
 
+# Filled silhouettes stay legible on the 720p board, the shop and the inspection card.
+const SIGILS=[
+	[0,-8,7,-5,6,2,4,5,0,8,-4,5,-6,2,-7,-5],
+	[7,-8,7,-3,0,4,2,6,0,8,-3,5,-6,8,-8,6,-5,3,-8,0,-6,-2,-4,0,3,-7],
+	[-8,8,-7,3,1,-4,-3,-6,8,-8,6,3,4,0,-3,7],
+	[-8,7,-6,0,1,-8,-1,-1],
+	[0,-9,3,-3,9,0,3,3,0,9,-3,3,-9,0,-3,-3],
+	[-3,-8,3,-8,3,-3,8,-3,8,3,3,3,3,8,-3,8,-3,3,-8,3,-8,-3,-3,-3],
+	[-8,-1,6,-8,8,-2,-4,3],
+	[-8,-6,-4,-1,0,-8,4,-1,8,-6,6,6,-6,6],
+	[0,-8,7,0,0,8,-7,0]
+]
+
+func _team_ink(enemy: bool) -> Color:
+	if accessible:return Color("#ffb548") if enemy else Color("#73dcff")
+	return DANGER if enemy else TEAL
+
+func role_icon(code: String,p: Vector2,r: float,c: Color) -> void:
+	var role:=Kit.badge(code)
+	var shape: Array=SIGILS[role]
+	var path:=PackedVector2Array()
+	for j in range(0,shape.size(),2):
+		path.append(p+Vector2(shape[j],shape[j+1])*r/8.)
+	draw_colored_polygon(path,c)
+	if role==3:
+		for j in path.size():path[j].x+=r*.87
+		draw_colored_polygon(path,c)
+	elif role==6:
+		draw_circle(p+Vector2(.07,.47)*r,.47*r,c,true,-1,true)
+
+func crest(code: String,p: Vector2,r: float,enemy: bool,highlight:=false) -> void:
+	var color:=_team_ink(enemy)
+	var dark:=Color("#06131c")
+	var inner:=Color("#381f1d") if enemy else Color("#0e303b")
+	if enemy:
+		diamond(p.x,p.y,1.17*r+1.,dark)
+		diamond(p.x,p.y,1.16*r,color)
+		diamond(p.x,p.y,.96*r,inner)
+	else:
+		draw_circle(p,r+1,dark,true,-1,true)
+		draw_circle(p,r,color,true,-1,true)
+		draw_circle(p,.82*r,inner,true,-1,true)
+	role_icon(code,p,.58*r,GOLD if highlight else PAPER)
+
 func _tags() -> void:
 	var b = game.sim
 	var ready: bool=game.phase=="ready"
 	for u in b.units:
 		if u.hp<=0:
 			continue
-		var p: Vector2=game.table.project(game.table.pieces[u.id].position+Vector3.UP*(2.15 if u.code.begins_with("B") else 1.41))
-		var hp_color := (Color("#ffb548") if u.enemy else SKY) if accessible else DANGER if u.enemy else TEAL
-		var name_on: bool=game.show_all or game.selected==u.id or ((ready or game.clock.paused) and not u.derived)
+		var is_boss: bool=u.code.begins_with("B")
+		var chosen: bool=game.selected==u.id
+		var small: bool=u.derived and not chosen and not game.show_all
+		var height:=2.24 if is_boss else 1.16 if u.derived else 1.68 if u.star>=2 else 1.56
+		var p: Vector2=game.table.project(game.table.pieces[u.id].position+Vector3.UP*height)
+		var hp_color:=_team_ink(u.enemy)
+		var name_on: bool=game.show_all or chosen or is_boss or (ready or (game.clock.paused and not crowded)) and not u.derived
 		var status := ""
 		if u.frost>b.tick:
 			status="冻结"
@@ -192,36 +250,42 @@ func _tags() -> void:
 		if u.derived and not name_on:status=""
 		var label: String=status if status else u.title
 		var named: bool=name_on or status!=""
-		var text_h:=_size_pt(15)
-		var w:=maxf(66,label.length()*text_h+13) if named else 60.0
-		var h:=text_h+20.0 if named else 14.0
+		var radius:=6. if small else 12. if named else 10.
+		var icon_space:=roundf(radius*2.4)
+		var length:=maxf(34.,strong.get_string_size(label,HORIZONTAL_ALIGNMENT_LEFT,-1,_size_pt(15)).x+7) if named else 23. if small else 34. if crowded else 42.
+		var w:=icon_space+length+3
+		var h:=_size_pt(15)+17. if named else ceilf(2.4*radius)
 		var floor_y:=635 if ready else 770 if game.table.reviewing else 807
 		var r:=_label_area(p,w,h,floor_y)
 		var y:=r.end.y
-		if Vector2(r.get_center().x,y).distance_to(p)>26:
+		if Vector2(r.get_center().x,y).distance_to(p)>22:
 			draw_line(r.get_center(),p+Vector2(0,9),Color("#06111dc9"),3,true)
 			draw_line(r.get_center(),p+Vector2(0,9),hp_color,1.4,true)
 		label_rects.append(r)
-		draw_rect(r,Color("#05121bf7"))
-		if game.selected==u.id:
-			rim(r.grow(1),GOLD,1.6)
-		elif named:
-			rule(r.position.x,r.position.y,w,Color(hp_color,.85))
-		if u.enemy:
-			diamond(r.position.x,y-7,6,hp_color)
-			diamond(r.position.x,y-7,2,DEEP)
-		else:
-			draw_circle(Vector2(r.position.x,y-7),4,hp_color,true,-1,true)
-		if named:
-			tx(label,r.position.x+2,y-16,15,GOLD if status else PAPER,w-4,MID,1)
-		var ratio: float=float(u.hp)/u.max_hp
-		meter(r.position.x+5,y-12,w-7,9,ratio,hp_color)
-		if u.cap:
-			rect(r.position.x+6,y-3,(w-9)*u.mp/u.cap,2,SKY)
-		if u.shield()>0:
-			rect(r.position.x+6,y-11,minf(1,float(u.shield())/u.max_hp)*(w-9),3,PAPER)
-		if u.cmd=="C05":
-			emblem(Vector2(r.position.x-4,r.position.y+7),8,TEAL)
+		var dark:=Color("#05121bf5")
+		var left:=r.position.x+icon_space
+		var center:=Vector2(r.position.x+icon_space*.5,r.get_center().y)
+		var bar_y:=y-12. if named else roundf(r.get_center().y)-4.
+		var back:=Rect2(center.x,r.position.y,length+icon_space*.5+3,h) if named else Rect2(center.x,bar_y-2,length+icon_space*.5+3,13)
+		draw_rect(back,dark)
+		if chosen:
+			rim(back,GOLD,1.6)
+		elif status:
+			rule(back.position.x,back.position.y,back.size.x,GOLD)
+		if named:tx(label,left,bar_y-4,15,GOLD if status else PAPER,length,MID,1)
+		rect(left,bar_y,length,6,Color("#47505c"))
+		rect(left,bar_y,maxf(1.,length*u.hp/u.max_hp),6,hp_color)
+		if u.cap:rect(left,bar_y+7,length*u.mp/u.cap,2,SKY)
+		if u.shield()>0:rect(left,bar_y,minf(1,float(u.shield())/u.max_hp)*length,2,PAPER)
+		crest(u.code,center,radius,u.enemy,is_boss or u.elite)
+		if not u.enemy and not u.derived:
+			for j in u.star:
+				var x: float=center.x+(float(j)-.5*(u.star-1))*7
+				diamond(x,y-3.,4.3,DEEP)
+				diamond(x,y-3.,3.,GOLD)
+		elif u.elite:
+			diamond(center.x,y-3,4,GOLD)
+		if u.cmd=="C05":emblem(Vector2(left+length,bar_y),6,TEAL)
 
 func _float_text(text: String,origin: Vector2,pt: int,c: Color) -> void:
 	overlay_hits.append([text,origin,pt,c])
@@ -232,7 +296,7 @@ func _number(text: String,origin: Vector2,pt: int,c: Color) -> void:
 	for offset in [Vector2.ZERO,Vector2(0,-1),Vector2(-1,0),Vector2(1,0),Vector2(-1,-1),Vector2(1,-1)]:
 		var p: Vector2=origin+offset*Vector2(w,h)
 		var bounds:=Rect2(p.x-w*.5,p.y-h+3,w,h)
-		if bounds.position.y<83 or bounds.end.y>769 or bounds.end.x>1220 or bounds.position.x<6 or _reserved(bounds):continue
+		if bounds.position.y<83 or bounds.end.y>769 or bounds.end.x>1220 or bounds.position.x<6 or _reserved(bounds) or _obscures(bounds):continue
 		label_rects.append(bounds)
 		stroked(text,p,pt,c)
 		return
@@ -244,70 +308,87 @@ func _callout(text: String,point: Vector2,hue:=GOLD) -> void:
 	keep_clear.append(box)
 
 func _effects() -> void:
-	var b = game.sim
+	var b=game.sim
+	var fx: FX=game.table.signals
 	var t: float=game.sim_time
-	var stacks: Dictionary={}
+	var seen: Dictionary={}
+	var budget:=4 if crowded else 7
 	for i in range(b.events.size()-1,-1,-1):
 		var e: Dictionary=b.events[i]
-		var age := t-float(e.tick)
-		if age>=15:
-			break
-		if e.key not in ["shield","guard","hit","land","heal"] or e.src==0 and e.dst==0:
-			continue
-		var p: Vector2=game.table.screen(e.cell if e.key=="land" else e.to)
-		if e.key=="land":
-			ring(p,16+age*3,Color(DANGER,1-age/15),3)
-		elif e.key=="guard":
-			ring(p,25+age*3,Color(TEAL,1-age/15),4)
-			_float_text("护卫拦截",p-Vector2(0,113+age*2),22,TEAL)
-		elif e.key=="shield":
-			ring(p,33+age,Color(GOLD,1-age/15),3)
-		elif e.key=="heal":
-			var hue:=Color("#93ffd1",1-age/15.0)
-			ring(p,19+age,hue,2)
-			for j in 3:
-				var cross:=p+Vector2((j-1)*21,-19-j%2*17-age*3)
-				draw_line(cross-Vector2(0,6),cross+Vector2(0,6),hue,3)
-				draw_line(cross-Vector2(6,0),cross+Vector2(6,0),hue,3)
-			if show_numbers and "+" in e.msg:_float_text("+"+e.msg.get_slice("+",1),p-Vector2(0,83+age*2),17,hue)
-		elif e.key=="hit":
-			var offset: int=stacks.get(e.dst,0)
-			stacks[e.dst]=offset+1
-			var color := GOLD if e.absorbed else (PAPER if b.unit(e.dst).enemy else Color("#ffa875"))
+		var age:=t-float(e.tick)
+		if age>=15:break
+		if age<0 or e.key not in ["guard","shield","hit","land","heal"] or e.src==0 and e.dst==0:continue
+		var q: Vector2i=e.cell if e.key=="land" else e.to
+		var world: Vector3=game.table.pos(q)
+		var anchor: Vector2=game.table.screen(q)
+		var kind: String=e.key
+		var key:=Vector3i(e.dst,q.x,q.y) if kind=="hit" else Vector3i(-1-kind.hash(),q.x,q.y)
+		if key in seen:continue
+		seen[key]=true
+		var fade:=1.-age/15.
+		if kind in ["land","guard"]:
+			fx.cell(q,FX.Ground.RIPPLE,TEAL if kind=="guard" else DANGER,fade,fade)
+			if kind=="guard":
+				fx.burst(FX.Spark.WARD,world+Vector3.UP*.35,1.35,.48*fade)
+				_float_text("护卫拦截",anchor-Vector2(0,105+age*2),19,TEAL)
+		elif kind=="shield":
+			fx.burst(FX.Spark.WARD,world+Vector3.UP*.31,1.35,.51*fade)
+		elif kind=="heal":
+			fx.burst(FX.Spark.HEAL,world+Vector3.UP*(.51+age*.032),1.03,.71*fade)
+			if show_numbers and "+" in e.msg:
+				_float_text("+"+e.msg.get_slice("+",1),anchor-Vector2(0,74+age*2),17,Color("#9bffbe",fade))
+		elif kind=="hit":
+			var basic: bool=e.skill=="attack"
+			var victim=b.unit(e.dst)
+			var priority: bool=e.dst==game.selected or e.src==game.selected or e.skill=="stab"
+			var tint:=GOLD if e.absorbed else PAPER if victim.enemy else Color("#ffb98d")
+			var sprite:=FX.Spark.HIT
 			if e.skill in ["U09","E09"]:
-				color=SKY
-				for j in 5:diamond(p.x+21*cos(TAU*j/5),p.y-6-2*age+sin(TAU*j/5)*16,7-age*.4,Color(SKY,1-age/15.0))
-			elif e.skill in ["U07","E05","breath","barrel"]:
-				color=Color("#ff8540")
-			if e.src and age<5 and not low_flash:
-				var f: Vector2=game.table.screen(e.from)-Vector2(0,45)
-				var q:=p-Vector2(0,42)
-				var fraction:=age/5.0
-				if f.distance_to(q)>125 or e.skill in ["U03","U04"]:
-					var head:=f.lerp(q,.34+.66*fraction)
-					draw_line(head,q,Color(color,.28*(1-fraction)),6,true)
-					draw_line(head,q,Color(color,.9-fraction*.8),2.2,true)
-				else:
-					var direction:=q.direction_to(f).angle()
-					var angle:=direction-1.4+fraction*1.8
-					draw_arc(q,24+age*2,angle,angle+1.8,14,Color(color,.33*(1-fraction)),8,true)
-					draw_arc(q,24+age*2,angle,angle+1.8,14,Color(color,1-fraction),3,true)
-				for j in (2 if game.clock.speed>1 else 6):
-					var dir:=Vector2.RIGHT.rotated(j*TAU/6.0+age*0.06)
-					draw_line(q+dir*age*4,q+dir*(age*4+10),Color(color,1-fraction),2.4,true)
-			if show_numbers and (not game.checkpoint or e.skill=="stab") and (e.skill!="attack" or (offset==0 and age<11)):
-				var number := ("挡 " if e.absorbed and not e.lost else "−")+str(e.amount)
-				_float_text(number,p-Vector2(0,54+age*2.6+offset*22),17 if e.skill=="attack" else 21,Color(color,minf(1.0,(15-age)*0.28)))
+				sprite=FX.Spark.ICE
+				tint=SKY
+			elif e.skill in ["U07","E05","barrel","pool","burn","breath"]:
+				sprite=FX.Spark.FLAME
+				tint=Color("#ffc269")
+			elif e.src and q.distance_to(e.from)<1.6:
+				sprite=FX.Spark.SWEEP
+			var span:=5. if basic else 8.
+			if age<span and e.skill not in ["pool","burn","breath"] and (budget>0 or priority):
+				var d: Vector3=world-game.table.pos(e.from) if e.src else Vector3.RIGHT
+				var amount:=age/span
+				var side: float=signf(d.dot(fx.camera_basis.x))
+				var offset: Vector3=fx.camera_basis.x*(-.28*side)+Vector3.UP*(.6+amount*.18)
+				var roll:=side*PI*.5-.8+1.3*amount if sprite==FX.Spark.SWEEP else 0.
+				fx.burst(sprite,world+offset,(.68 if basic else 1.04)*(.9+amount*.21),(.53 if crowded else .78)*(1.-amount),roll)
+				budget-=1
+			if not show_numbers or game.checkpoint and e.skill!="stab":continue
+			if age>(8 if basic else 13):continue
+			if not priority and (victim.derived or (crowded and basic) or overlay_hits.size()>=(3 if crowded else 6)):continue
+			var number:=("挡 " if e.absorbed and not e.lost else "−")+str(e.amount)
+			_float_text(number,anchor-Vector2(0,82+age*2.4),17 if basic else 20,Color(tint,minf(1.,(13-age)*.23)))
 
 func draw_field() -> void:
 	overlay_hits.clear()
+	active_count=0
+	faces.clear()
+	for unit in game.sim.units:
+		if unit.hp<=0:continue
+		active_count+=1
+		var boss: bool=unit.code.begins_with("B")
+		var height:=1.27 if boss else .72 if unit.derived else .96
+		var head: Vector2=game.table.project(game.table.pieces[unit.id].position+Vector3.UP*height)
+		var half:=Vector2(20,16) if boss else Vector2(9,7) if unit.derived else Vector2(13,10)
+		faces.append(Rect2(head-half,half*2.))
+	crowded=active_count>=13 or game.table.zoom<.87
+	game.table.signals.begin(game.table.camera.global_basis,accessible,low_flash)
 	_cells()
 	keep_clear.clear()
+	keep_clear.append(Rect2(22,477 if game.phase=="ready" else 665,222,103))
 	callouts.clear()
 	label_rects.clear()
 	if game.phase!="done":
 		if game.phase!="ready":_effects()
 		_alarms()
+	game.table.signals.flush(game.table)
 	_tags()
 	for callout in callouts:
 		var r: Rect2=callout[0]

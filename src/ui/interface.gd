@@ -79,11 +79,11 @@ func _side() -> void:
 	var seconds: float=(1500-b.tick)/20.0
 	tx("剩余  %02d:%02d"%[int(ceil(seconds)/60.0),ceili(seconds)%60],X,123,18,DANGER if seconds<=20 else DIM,W,END)
 	rule(X,145,W)
-	var color := DANGER if u.enemy else TEAL
+	var color := _team_ink(u.enemy)
 	wash(Rect2(1227,146,373,88),Color(color,.13),Color(color,0),true)
 	_battle_badge(u,Vector2(X+27,191),color)
 	tx(u.title,X+70,194,26,PAPER,173,HORIZONTAL_ALIGNMENT_LEFT,1)
-	tx(("敌军" if u.enemy else "我方")+"  ·  "+u.code,X+70,221,15,color,136)
+	tx(("敌军" if u.enemy else "我方")+" · "+Kit.NAMES[Kit.badge(u.code)],X+70,221,15,color,136)
 	tx(Grid.label(u.pos)+"   "+Grid.NAMES[b.grid.at(u.pos)],X+201,221,16,DIM,117,END)
 	var s: int=u.shield()
 	tx("生命",X,257,16,DIM)
