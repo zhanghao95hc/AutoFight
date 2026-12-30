@@ -1,0 +1,54 @@
+name: P6 Windows regression
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - "src/**"
+      - "assets/**"
+      - "tests/**"
+      - "tools/**"
+      - "project.godot"
+      - "main.tscn"
+      - "export_presets.cfg"
+      - ".github/workflows/p6.yml"
+permissions:
+  contents: read
+jobs:
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Prepare Godot 4.7.1 with the project's Windows release template
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $root='https://github.com/godotengine/godot-builds/releases/download/4.7.1-stable'
+          $bin=Join-Path $env:RUNNER_TEMP 'engine'
+          $templates=Join-Path $env:APPDATA 'Godot\export_templates\4.7.1.stable'
+          New-Item -ItemType Directory -Path $bin,$templates -Force | Out-Null
+          Invoke-WebRequest "$root/Godot_v4.7.1-stable_win64.exe.zip" -OutFile "$bin\engine.zip"
+          Expand-Archive "$bin\engine.zip" -DestinationPath $bin
+          Invoke-WebRequest "$root/Godot_v4.7.1-stable_export_templates.tpz" -OutFile "$bin\templates.zip"
+          $archive=[IO.Compression.ZipFile]::OpenRead("$bin\templates.zip")
+          try {
+            foreach($file in 'windows_release_x86_64.exe','windows_release_x86_64_console.exe'){
+              [IO.Compression.ZipFileExtensions]::ExtractToFile($archive.GetEntry("templates/$file"),"$templates\$file")
+            }
+          } finally { $archive.Dispose() }
+          $expected=@{
+            "$bin\Godot_v4.7.1-stable_win64_console.exe"='35DAB11E04ECE16A2B93035E65204F4A944A3E00B020D43E54409193379D5EEF'
+            "$bin\Godot_v4.7.1-stable_win64.exe"='323F9C4CC5DB674E98815CDD8E69DA007D5EFC779ABEDC8C0E42883B7FDEA12A'
+            "$templates\windows_release_x86_64.exe"='76269A403BB832599EDEEE4432A5B7A7E88C018EB5C9C798DFD8289359B0EC07'
+            "$templates\windows_release_x86_64_console.exe"='8F04C65F97C4C91C3EC09A47E1472249A8650CA1E10DCC5A70A9ED1BC980C043'
+          }
+          foreach($file in $expected.Keys){
+            if((Get-FileHash -LiteralPath $file).Hash -ne $expected[$file]){throw "Unexpected binary $file"}
+          }
+          "GODOT_471=$bin\Godot_v4.7.1-stable_win64_console.exe" | Add-Content -LiteralPath $env:GITHUB_ENV
+      - name: Run logic, compatibility, restart and clean export checks
+        shell: pwsh
+        run: ./tools/verify_p6.ps1 -RecordLegacy -Build

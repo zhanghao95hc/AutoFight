@@ -5,14 +5,15 @@ const DB=preload("res://src/core/chapter.gd")
 const Roster=preload("res://src/core/roster.gd")
 var path: String
 var message := ""
+var protected_slot:=false
 
 func _init(location:="user://expedition.v2") -> void:
 	path=location
 
 func valid(d: Dictionary) -> bool:
-	if d.get("version")!=Journey.SCHEMA or d.get("rules") not in [Journey.RULES,Journey.LEGACY]:
+	if d.get("version")!=Journey.SCHEMA or d.get("rules") not in [Journey.RULES,Journey.PRIOR,Journey.LEGACY]:
 		return false
-	var fingerprint:=Journey.content_id() if d.rules==Journey.RULES else Journey.legacy_id()
+	var fingerprint:=Journey.identity(d.rules)
 	if d.get("content")!=fingerprint or not d.get("run_id") is String or not d.run_id:
 		return false
 	for field in ["army","shop","broken","history","bag","relics","journey","forge"]:
@@ -119,7 +120,7 @@ func _valid_input(cfg: Dictionary,d: Dictionary,act: int,node: String) -> bool:
 		return false
 	if not cfg.get("relics") is Array or not cfg.relics.all(func(i):return i in DB.RELICS):
 		return false
-	var tuned: bool=d.full and d.rules==Journey.RULES
+	var tuned: bool=d.full and d.rules in [Journey.RULES,Journey.PRIOR]
 	if tuned:
 		if cfg.get("tuning")!=Journey.Balance.TAG or cfg.get("rules")!=d.rules or cfg.get("content")!=d.content:
 			return false
@@ -154,6 +155,10 @@ func _valid_history(d: Dictionary) -> bool:
 		if not e.token is String or not e.token or tokens.has(e.token):return false
 		tokens[e.token]=true
 		if not e.input is Dictionary or not _valid_input(e.input,d,e.act,e.node):return false
+		if e.has("keepsake") and (not e.keepsake is String or e.keepsake not in DB.EVENTS or e.node not in ["N2A","N2B"]):return false
+		if e.has("moment"):
+			var m=e.moment
+			if not m is Array or m.size()!=2 or not m[0] is int or m[0]<0 or m[0]>e.tick or not m[1] is String or m[1].length()>96:return false
 		if e.has("opening"):
 			var o=e.opening
 			if not o is Dictionary or not o.get("gold") is int or o.gold<0 or o.get("fire") not in [1,2,3]:return false
@@ -176,7 +181,7 @@ func _valid_history(d: Dictionary) -> bool:
 		var token:="%s/%d/%s/%d"%[d.run_id,d.act,d.node,d.attempt]
 		if d.token!=token or tokens.has(token) or d.attempt<1 or d.fire==0:return false
 		if not _valid_input(d.locked_battle,d,d.act,d.node):return false
-		if d.full and d.rules==Journey.RULES:
+		if d.full and d.rules in [Journey.RULES,Journey.PRIOR]:
 			var j:=Journey.new()
 			j.s=d
 			if j.battle_data()!=d.locked_battle:return false
@@ -228,11 +233,23 @@ func _upgrade(d: Dictionary) -> Dictionary:
 		d.last.act=1
 	return d
 
+func _unknown(file: String) -> bool:
+	var d:=_decode(file)
+	if not d or not d.has_all(["version","rules","content"]):return false
+	if d.version!=Journey.SCHEMA:return true
+	if not d.rules is String:return true
+	var id:=Journey.identity(d.rules)
+	return id<0 or d.content!=id
+
 func restore() -> Dictionary:
 	message=""
+	protected_slot=false
+	if _unknown(path) or _unknown(path+".bak"):
+		protected_slot=true
+		message="此进度来自其他规则版本，原档受保护。请使用匹配版本继续，可先进入独立演练。"
+		return {}
 	var data:=_read(path)
-	if data:
-		return data
+	if data:return data
 	if path=="user://expedition.v2" and not FileAccess.file_exists(path) and not FileAccess.file_exists(path+".bak"):
 		for old in ["user://expedition.v1","user://expedition.v1.bak"]:
 			data=_read(old,true)
@@ -247,7 +264,7 @@ func restore() -> Dictionary:
 	return data
 
 func store(d: Dictionary) -> bool:
-	if not valid(d):
+	if protected_slot or not valid(d) or _unknown(path) or _unknown(path+".bak"):
 		return false
 	return _replace(path,d,_read)
 

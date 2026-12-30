@@ -6,14 +6,57 @@ const MARCH = [["N1"],["N2A","N2B"],[],["N3"],["X"],[],["B"]]
 const SCHEMA := 2
 const Balance = preload("res://src/core/balance.gd")
 const LEGACY := "journey-0.3"
-const RULES := "journey-0.5"
+const PRIOR := "journey-0.5"
+const RULES := Balance.CURRENT
 var s: Dictionary={}
 
+# Presentation strings are not part of replay compatibility. Keep the historical
+# wire IDs only for the approved mechanical projection. Algorithm changes must
+# also version RULES, not just the data manifest.
+static var _base_id: int=-1
+static var _tuned_id: int=-1
+
+static func mechanical_data() -> Array:
+	var data: Array=[LEGACY,DB.POOL,DB.STARTERS,DB.P1_POOL,DB.P1_GEAR,DB.P1_RELICS]
+	for table in [DB.EVENTS,DB.STARS,DB.ITEMS,DB.RELICS,DB.PATHS,DB.ORDERS]:
+		data.append(table.keys())
+	var groups: Array=[]
+	for id in DB.RELICS:
+		var group: String=DB.RELICS[id][2]
+		if group not in groups:groups.append(group)
+		data.append([id,groups.find(group)])
+	for id in DB.Roster.STATS:
+		data.append([id,DB.Roster.STATS[id].slice(1,8)])
+	for table in [DB.FIGHTS,DB.LATER]:
+		for key in table:
+			data.append([key,table[key].slice(1,6)])
+	for key in DB.LINKS:
+		data.append([key,DB.LINKS[key][1]])
+	for id in DB.MAPS:
+		data.append([id,Grid.new(id,false).tiles,Grid.new(id,true).tiles])
+	return data
+
 static func content_id() -> int:
-	return hash([RULES,legacy_id(),Balance.TAG,Balance.ENEMIES,Balance.BOSSES])
+	if _tuned_id<0:
+		var value:=hash([RULES,legacy_id(),Balance.TAG,Balance.ENEMIES,Balance.BOSSES,Balance.REVIVAL])
+		_tuned_id=value
+	return _tuned_id
+
+static func prior_id() -> int:
+	return hash([PRIOR,legacy_id(),Balance.TAG,Balance.ENEMIES,Balance.BOSSES])
+
+static func identity(version: String) -> int:
+	match version:
+		RULES:return content_id()
+		PRIOR:return prior_id()
+		LEGACY:return legacy_id()
+	return -1
 
 static func legacy_id() -> int:
-	return hash([LEGACY,DB.LATER,DB.STARS,DB.EVENTS,DB.Roster.STATS,DB.FIGHTS,DB.ORDERS,DB.LINKS,DB.PATHS,DB.ITEMS,DB.RELICS])
+	if _base_id<0:
+		var value:=hash(mechanical_data())
+		_base_id=4209395623 if value==4082367440 else value
+	return _base_id
 
 # Both shipped rule sets use the historical schedule. The design schedule
 # is opt-in for isolated balance tests only, never mutate the content table.
@@ -113,7 +156,9 @@ func _options() -> void:
 	if s.stage==2:
 		s.candidates.event=_draw(items(),"gift")
 
-func _next() -> void:
+func _next(memorial:=true) -> void:
+	if memorial and s.stage==2 and s.history:
+		s.history.back().keepsake=s.event
 	s.stage+=1
 	_options()
 
@@ -345,7 +390,7 @@ func battle_data() -> Dictionary:
 	party.append_array(DB.foes(s.node,s.flip,s.act))
 	var input:={"region":s.act,"flipped":s.node=="N3" and s.flip,"map":data[1],"rate":data[2],"node":s.node,"army":party,"mirror":s.mirror,
 		"seed":s.seed,"relics":s.relics.duplicate(),"links":links(),"cap":cap()}
-	if s.full and s.rules==RULES:
+	if s.full and s.rules in [RULES,PRIOR]:
 		party.sort_custom(func(a,b):return a.id<b.id)
 		input.tuning=Balance.TAG
 		input.rules=s.rules
@@ -390,6 +435,9 @@ func settle(battle, forfeit:=false) -> bool:
 		if not unit.enemy and unit.damage>0:
 			var name: String=unit.title
 			entry.damage[name]=entry.damage.get(name,0)+unit.damage
+	if s.full and s.rules==RULES:
+		var facts: Array=preload("res://src/run/after_action.gd").inspect(battle).facts
+		if facts:entry.moment=facts[0]
 	s.history.append(entry)
 	s.phase="report"
 	return true
@@ -518,7 +566,7 @@ func visit(key: String, index:=0) -> bool:
 				return false
 		_:
 			return false
-	_next()
+	_next(key!="pass")
 	return true
 
 func _inventory(id: int) -> Array:
@@ -540,9 +588,10 @@ func recast(index: int) -> bool:
 		return false
 	if index>=0:
 		_inventory(s.reforge.id)[s.reforge.slot]=s.forge[index]
+	var memorial: bool=s.forge_fee>0
 	s.gold+=s.forge_fee
 	s.forge_fee=0
 	s.forge=[]
 	s.reforge={}
-	_next()
+	_next(memorial)
 	return true

@@ -1,5 +1,7 @@
 extends "res://src/ui/illustration.gd"
 
+const Voices=preload("res://src/run/voices.gd")
+const Formation=preload("res://src/run/formation.gd")
 const Advice=preload("res://src/run/advice.gd")
 const DB=preload("res://src/core/chapter.gd")
 const NODES=["风口驿道","分岔路","路边歇脚","灰栈桥腹地","炼油场悬赏","渡口营地","关税石像"]
@@ -89,8 +91,8 @@ func title_page() -> void:
 	var open: bool=resume and resume.phase not in ["won","lost"]
 	if open:
 		var scene: String=DB.TITLES[resume.act-1]
-		button("continue",90,434,430,73,"继续远征    ·    "+scene,2,23)
-		var legacy: String="    ·    旧版规则" if resume.rules==game.Journey.LEGACY else ""
+		button("continue",90,434,430,73,("继续演练    ·    " if game.resume_practice else "继续远征    ·    ")+scene,2,23)
+		var legacy: String="    ·    旧版规则" if resume.rules in [game.Journey.LEGACY,game.Journey.PRIOR] else ""
 		tx("火种 %s    /    %s 金    /    种子 %s%s"%[resume.fire,resume.gold,resume.seed,legacy],93,545,17,GOLD,428)
 		button("begin",90,568,207,55,"新远征",0,19)
 		button("drill",313,568,207,55,"战术演练",0,19)
@@ -106,19 +108,21 @@ func title_page() -> void:
 	button("settings",418,644 if open else 599,102,48,"设置",3)
 	if game.archive.message:
 		wrap_text(game.archive.message,91,724,580,16,DANGER,23)
+	elif not game.resume_practice and game.practice.saved:
+		button("practice_continue",90,710,430,42,"继续本次演练    ·    退出游戏后清除",3,16)
 	elif not resume:
 		button("continue",90,667,430,42,"继续远征   ·   暂无进行中的远征",3,16,false)
 	if game.book.rows:
 		button("book",338,782,182,43,"远征纪要",0,16)
 	button("quit",90,782,135,43,"退出游戏",3,16)
-	tx("%s    /    三幕远征 Demo"%ProjectSettings.get_setting("application/config/version"),92,862,16,DIM)
+	tx("%s    /    三幕远征 · 封闭测试"%ProjectSettings.get_setting("application/config/version"),92,862,16,DIM)
 
 func contract_page() -> void:
 	vista("camp",.49)
 	panel_box(128,48,1344,804,Color("#0b1b27ef"))
 	var selected: int=maxi(0,game.company)
 	var full: bool=game.company>=0
-	tx("三  幕  远  征    /    选择委托" if full else "第一幕独立演练    /    守桥人",181,111,22,GOLD)
+	tx("三  幕  远  征    /    选择委托" if full else "独立演练    /    不影响远征，关闭游戏后清除",181,111,22,GOLD)
 	tx("10 金   ·   火种 3 / 3   ·   3 名团员",1000,111,18,PAPER,411,END)
 	for i in 3:
 		var x:=183+417*i
@@ -174,8 +178,12 @@ func _event_route() -> void:
 	panel_box(540,268,478,356)
 	heading(story[0],572,332)
 	wrap_text(story[1],574,385,402,19,DIM,26)
-	wrap_text(info[1],574,466,406,17,PAPER,27)
-	wrap_text("或   "+info[2],574,546,406,17,PAPER,27)
+	var offers: Array=info.slice(1)
+	for k in 2:
+		for code in ["U01","U02","I04","I11","I15","I19"]:
+			if code in offers[k]:offers[k]=offers[k].replace(code,DB.name_of(code))
+	wrap_text(offers[0],574,466,406,17,PAPER,27)
+	wrap_text("或   "+offers[1],574,546,406,17,PAPER,27)
 	panel_box(1044,268,478,356)
 	heading("路边工坊",1076,337)
 	wrap_text("带一件已有装备进工坊，在三件新装备中任选一件替换，或保留原件。",1076,407,397,19,DIM,36)
@@ -241,7 +249,7 @@ func _encounter(key: String,x: int,y: int,w: int,act: bool) -> void:
 	tx(row[0]+"    /    "+DB.MAPS[row[1]],x+26,y+74,27,PAPER,w-180,HORIZONTAL_ALIGNMENT_LEFT,2)
 	button(prefix+":map",x+w-143,y+26,118,43,"看地形",0,16)
 	tx("上阵 8 人    ·    击倒巨龙，重燃烽火" if not row[4] else "上阵 %s 人    ·    胜利 +%s 金"%[row[3],row[4]],x+27,y+115,18,GOLD,w-54)
-	wrap_text(row[6],x+27,y+162,w-54,18,PAPER,26,2)
+	wrap_text(Voices.fork(state.act,key,row[6]),x+27,y+162,w-54,18,PAPER,26,2)
 	var names:=PackedStringArray()
 	for foe in foes:
 		names.append(DB.name_of(foe.code)+("★" if foe.elite else "")+" "+foe.cell)
@@ -304,7 +312,7 @@ func _scout() -> void:
 	_scout_grid(key,foes)
 	tx("上阵 %d 人   ·   "%row[3]+("胜利 +%d 金"%row[4] if row[4] else "终战"),1040,242,20,PAPER,450)
 	tx("最早威胁   /   "+_threat(foes),1040,294,16,DANGER,454)
-	wrap_text(row[6],1040,339,447,16,PAPER,26)
+	wrap_text(Voices.fork(state.act,key,row[6]),1040,339,447,16,PAPER,26)
 	for n in foes.size():
 		var u: Dictionary=foes[n]
 		tx(u.cell+"   "+DB.name_of(u.code),1040+(n%2)*224,428+floori(n/2.0)*37,16,GOLD if u.elite else DIM,215)
@@ -314,8 +322,9 @@ func _scout() -> void:
 		for k in choices.size():
 			var id: String=choices[k]
 			var value: Array=game.profile.info(id)
-			tx(DB.name_of(id),542+k*325,692,19,TEAL,300)
-			wrap_text(value[1],542+k*325,727,298,15,PAPER,22)
+			tx(DB.name_of(id),542+k*325,682,19,TEAL,300)
+			if id in DB.RELICS:tx(Voices.fit(id),542+k*325,709,15,GOLD,298)
+			wrap_text(value[1],542+k*325,737,298,15,PAPER,22,4)
 	else:
 		var prize:="装备三选一" if i in [0,3] else "遗物三选一"
 		var line: String=prize+"   ·   候选到达后揭示"
@@ -380,6 +389,7 @@ func choices_page() -> void:
 		insignia(id,p,43,hue)
 		tx(info[0],x+149,387,27,PAPER,260,HORIZONTAL_ALIGNMENT_LEFT,2)
 		tx(("遗物 · 全队" if id in DB.RELICS else "装备 · 可拆卸")+"    "+id,x+149,423,16,DIM,268)
+		if id in DB.RELICS:tx(Voices.fit(id),x+31,453,16,GOLD,378)
 		rule(x+32,465,373)
 		wrap_text(info[1],x+32,490,377,17,PAPER,25,3)
 		button("prize_info:"+str(i),x+32,565,373,41,"与持有物对照",3,16)
@@ -403,6 +413,25 @@ func final_page() -> void:
 	tx(act_name(),399,168,20,GOLD)
 	tx(("山巅复燃" if state.full else "渡船灯火") if win else "火种熄灭",324,267,58,PAPER,-1,HORIZONTAL_ALIGNMENT_LEFT,2)
 	tx(("火光越过山脊，修院钟楼与灰河的渡船依次回应。" if state.full else "石像的甲板崩落。河面上，渡船亮起了灯。") if win else "最后一粒火种熄灭了。可以回看这次远征，换一套战术再试。",327,323,21,PAPER,953)
+	var squad: Array=journey.front()
+	var gear:=0
+	for u in squad:gear+=u.gear.size()
+	var final_battle: Dictionary=state.history.back()
+	var alive:=maxi(0,squad.size()-int(final_battle.casualties))
+	rect(849,134,418,49,Color("#081c27df"))
+	tx("末战生还 %d / %d    ·    携带 %d 件装备"%[alive,squad.size(),gear],855,166,16,PAPER,406,MID)
+	var moment: int=-1
+	var weight: int=-1
+	for i in state.history.size():
+		var battle: Dictionary=state.history[i]
+		if not battle.has("moment"):continue
+		var score: int=(4 if battle.moment[1].contains("拦截") else 0)+(2 if battle.node=="B" else 0)+int(battle.win)
+		if score>=weight:
+			moment=i
+			weight=score
+	if moment>=0:
+		var sample: Array=state.history[moment].moment
+		button("moment:"+str(moment),849,193,418,66,"第 %d 战 · "%(moment+1)+sample[1]+"  ›",1,16)
 	rule(329,366,939)
 	var won: int=state.history.filter(func(item):return item.win).size()
 	var metrics: Array=[won,state.history.size()-won,state.fire,state.gold,state.seed]
@@ -443,6 +472,17 @@ func final_page() -> void:
 	button("records",1050,619,218,42,"全部战斗")
 	button("party",791,681,185,61,"队伍")
 	button("same",995,681,270,61,"同种子再出发",2,20)
+	var stamps:=PackedStringArray()
+	for h in state.history:
+		if h.has("keepsake"):
+			var short_name: String=DB.EVENTS[h.keepsake][0].get_slice("　",0)
+			stamps.append(short_name)
+	var other: String=""
+	if steps.size()>=2:
+		if "N2A" in steps[1]:other="再走旧炼油场，试试引爆油桶。"
+		elif "N2B" in steps[1]:other="再走双钟庭，试试分兵破沉默。"
+	tx("纪念章    "+"  ·  ".join(stamps) if stamps else "同一种子也可以换一份委托。" if state.full else "独立演练",328,782,16,TEAL,514)
+	tx(other,852,782,16,GOLD,412,END)
 
 # Vector pictograms use a 48-unit design square so shop, roster and loot share the same marks.
 func _stroke(values: Array,tint: Color,weight:=2.5) -> void:

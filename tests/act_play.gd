@@ -52,6 +52,14 @@ func press(id: String) -> void:
 	verify(g.hud.buttons.has(id),"button "+id+" "+g.page+" "+g.overlay+" "+str(g.hud.buttons.keys()))
 	if g.hud.buttons.has(id):
 		await click(g.hud.buttons[id].get_center())
+		if g.replay_only and g.tape.working:await wait_seek()
+
+# Pointer tests check the landed frame. P6 seek tests cover the intermediate
+# feedback frame, replacement requests, queued playback and cancellation.
+func wait_seek() -> void:
+	var end:=Time.get_ticks_msec()+5000
+	while g.tape.working and Time.get_ticks_msec()<end:await frame()
+	verify(not g.tape.working,"seek completed")
 
 func key(code: Key) -> void:
 	for value in [true,false]:

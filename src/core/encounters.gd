@@ -9,6 +9,16 @@ const ACTIONS={
 var bells: Array[Unit]=[]
 var dragon: Unit
 var stops:=0
+var declining:=false
+var revivals:=0
+
+func next_percent() -> int:
+	var curve:=preload("res://src/core/balance.gd").REVIVAL
+	return curve[mini(revivals,curve.size()-1)] if declining else 35
+
+func recovery(bell: Unit) -> int:
+	return roundi(bell.max_hp*next_percent()/100.0)
+
 var closest_miss:=-1
 var west_due:=0
 var west_col:=-1
@@ -52,12 +62,13 @@ func resolve(b) -> bool:
 		for bell in bells:
 			if bell.stopped and bell.stopped<=b.tick:
 				bell.stopped=0
-				bell.hp=roundi(bell.max_hp*0.35)
+				bell.hp=recovery(bell)
+				revivals+=1
 				bell.stun=0
 				bell.revival=b.tick
 				bell.free_at=b.tick+1
 				bell.next_ai=b.tick
-				b.record("alert",bell.id,0,bell.title+"复苏 · 生命 +%d"%bell.hp,"",{"revived":true})
+				b.record("alert",bell.id,0,bell.title+"复苏 · 生命 +%d"%bell.hp,"",{"revived":true,"restored":bell.hp} if declining else {"revived":true})
 	if dragon and dragon.hp*2<dragon.max_hp:
 		furious=true
 	return dragon!=null and dragon.hp<=0

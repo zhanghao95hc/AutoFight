@@ -2,6 +2,8 @@ extends RefCounted
 
 # GDD 12.3, 13. Percent pairs already include the chapter and encounter.
 # The double bell escorts use extra HP. Apply elite bonuses before rounding.
+const REVIVAL:=[35,35,15]
+const CURRENT:="journey-0.7"
 const TAG := "expedition-1.1"
 const ENEMIES := [
 	{"N1":[265,85], "N2A":[225,90], "N2B":[255,90], "N3":[265,100], "X":[210,95], "B":[100,100]},

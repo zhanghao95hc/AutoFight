@@ -76,8 +76,17 @@ func can_step(p: Vector2i, q: Vector2i) -> bool:
 		return false
 	return p.x==q.x or p.y==q.y or (valid(Vector2i(p.x,q.y)) and valid(Vector2i(q.x,p.y)))
 
-# Supercover ray. Compare boundary times by cross multiplication, including corners.
+# Replays never change walls. Exploding barrels alter movement, not sight.
+# A replay owns one grid. The cache is discarded on restore, never serialized.
+var _rays: Dictionary={}
 func sight(a: Vector2i, b: Vector2i) -> bool:
+	if not replay_cache:return _trace(a,b)
+	var key:=Vector4i(a.x,a.y,b.x,b.y)
+	if not _rays.has(key):_rays[key]=_trace(a,b)
+	return _rays[key]
+
+# Supercover ray. Compare boundary times by cross multiplication, including corners.
+func _trace(a: Vector2i, b: Vector2i) -> bool:
 	var d := (b-a).abs()
 	var step := (b-a).sign()
 	var p := a
@@ -112,6 +121,11 @@ func _neighbors(p: Vector2i) -> Array:
 		_edges[p]=adj
 	return _edges[p]
 
+# Memoize only during deterministic playback. Keyed by full board and path
+# constraints, never by hash alone. Cleared when a wall or barrel changes.
+var replay_cache:=false
+var _routes: Dictionary={}
+
 # Search a set of legal attack squares. Keep equal-cost solutions until the
 # destination and the lexicographically earliest full route have been decided.
 func route(start: Vector2i, goal: Vector2i, reach: int, occupied: Dictionary,
@@ -119,6 +133,16 @@ func route(start: Vector2i, goal: Vector2i, reach: int, occupied: Dictionary,
 	if tiles!=_terrain:
 		_terrain=tiles.duplicate()
 		_edges.clear()
+		_routes.clear()
+	if not replay_cache:return _route(start,goal,reach,occupied,leash,bonus,rules)
+	var key:=[start,goal,reach,occupied.keys(),leash,bonus,rules.duplicate(true)]
+	if _routes.has(key):return _routes[key].duplicate(true)
+	var result:=_route(start,goal,reach,occupied,leash,bonus,rules)
+	if _routes.size()>=1024:_routes.clear()
+	_routes[key]=result.duplicate(true)
+	return result
+
+func _route(start: Vector2i,goal: Vector2i,reach: int,occupied: Dictionary,leash: Vector2i,bonus: bool,rules: Dictionary) -> Dictionary:
 	var avoided: Array=rules.get("avoid_rows",[])
 	if reach==1 and dist(start,goal)>1:
 		var available:=false
@@ -132,22 +156,22 @@ func route(start: Vector2i, goal: Vector2i, reach: int, occupied: Dictionary,
 	var stride: int=rules.get("stride",8)
 	var water: int=rules.get("water",16)
 	var danger: Dictionary=rules.get("danger",{})
-	var open := [{"p":start,"g":0,"f":0,"path":[],"key":""}]
+	var open := [{"p":start,"g":0,"f":0,"key":""}]
+	# Lowest f at the back. Insert before equal priorities to preserve FIFO.
+	var priority: Array[int]=[0]
+	var flank: bool=rules.get("flank",false)
 	var best := {start: [0,""]}
 	var result := {}
 	var limit := 1000000
 	while not open.is_empty():
-		var at_index := 0
-		for i in range(1,open.size()):
-			if open[i].f < open[at_index].f:
-				at_index = i
-		var node: Dictionary = open.pop_at(at_index)
+		var node: Dictionary = open.pop_back()
+		priority.pop_back()
 		if node.f > limit:
 			break
 		var p: Vector2i = node.p
 		if best[p][1] != node.key:
 			continue
-		if (not rules.get("flank",false) or p.y<=2) and in_range(p,goal,radius(p,reach) if bonus else reach):
+		if (not flank or p.y<=2) and in_range(p,goal,radius(p,reach) if bonus else reach):
 			if node.g < limit or rank_cell(p)<rank_cell(result.p) or (p==result.p and node.key < result.key):
 				result = node
 				limit = node.g
@@ -163,5 +187,17 @@ func route(start: Vector2i, goal: Vector2i, reach: int, occupied: Dictionary,
 			if best.has(q) and best[q][0]==g and best[q][1]<=key:
 				continue
 			best[q] = [g,key]
-			open.append({"p":q,"g":g,"f":f,"path":node.path+[q],"key":key})
+			var insert:=priority.bsearch(-f)
+			priority.insert(insert,-f)
+			open.insert(insert,{"p":q,"g":g,"f":f,"key":key})
+	# The tie-break string already encodes every visited cell. Materialize
+	# only the winning path instead of copying every partial route.
+	if result:
+		var path: Array=[]
+		var route_key: String=result.key
+		for i in route_key.length():
+			var cell_id:=route_key.unicode_at(i)-40
+			@warning_ignore("integer_division")
+			path.append(Vector2i(cell_id%10,cell_id/10))
+		result.path=path
 	return result

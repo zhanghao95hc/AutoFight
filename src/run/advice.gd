@@ -62,7 +62,12 @@ static func tutorial(j,step: int) -> Array:
 	var code: String=DB.STARTERS[s.contract][0]
 	if j.copies(code).size()>=3:return ["选择"+DB.name_of(code)+"进阶","三份同名一星可合成。选中要保留的团员，再比较两个分支。"]
 	if s.contract==0 and not step and s.gold==10 and not s.roll and j.copies("U01") and j.copies("U03") and j.front().size()<j.cap():
-		return ["观察哨弩红线","红线指向哨弩的目标。将盾卫放前排，弩手放上高地。"]
+		return ["看哨弩射线","点哨弩看射线。盾卫站前排，弩手站 B7 或 I7 高地。"]
+	if not step and s.gold==10 and not s.roll and j.front().size()==3:
+		if s.contract==1 and j.front().all(func(u):return u.code in DB.STARTERS[1]):
+			return ["林哨抢高地","把林哨移上 B7 或 I7，给鹿灵留空格。猎刃可以突袭后排。"] if not j.front().any(func(u):return u.code=="U04" and u.cell in ["B7","I7"]) else ["猎刃切后排","点猎刃，试试突袭哨弩。也可先招募一名队友。"]
+		if s.contract==2 and j.front().all(func(u):return u.code in DB.STARTERS[2]):
+			return ["钟盾聚敌","让钟盾守前排，炮匠和燃灯师错开，观察炮击范围。"]
 	if not s.roll and code in s.shop and s.gold>=3 and j.copies(code,2).is_empty() and j.copies(code) and (j.bench().size()<8 or j.copies(code).size()>=2):
 		var need:=mini(floori(s.gold/3.0),mini(s.shop.count(code),3-j.copies(code).size()))
 		return ["招募"+DB.name_of(code),"可买 %d 份%s。三份同名可进阶，也可以先补足上阵人数。"%[need,DB.name_of(code)]]

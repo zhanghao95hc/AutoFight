@@ -29,6 +29,24 @@ func commit(slot,profile,state: Dictionary) -> bool:
 	retry_extras(slot,profile,false)
 	return true
 
+# Recover only side effects. Never replay the transaction or feed an incompatible
+# journal entry into the current simulation.
+func recover_extras(slot,profile,state: Dictionary) -> void:
+	var journal: Dictionary=slot._decode(slot.path+".retry")
+	if not journal:journal=slot._decode(slot.path+".retry.bak")
+	if journal.get("atlas") is Dictionary:
+		profile.found.merge(journal.atlas)
+		profile.atlas_dirty=true
+	if journal.get("records") is Array:
+		for row in journal.records:
+			if row is Dictionary and slot.valid(row) and row.phase in ["won","lost"]:
+				records.append(row)
+	if state:
+		if journal:profile.note(state)
+		if state.phase in ["won","lost"] and not records.any(func(d):return d.run_id==state.run_id):
+			records.append(state)
+	retry_extras(slot,profile)
+
 func retry_extras(slot,profile,atlas:=true) -> void:
 	if atlas and profile.atlas_dirty:profile.flush_atlas()
 	while records and slot.remember(records[0]):
@@ -37,3 +55,11 @@ func retry_extras(slot,profile,atlas:=true) -> void:
 	if profile.atlas_dirty:missing.append("图鉴")
 	if records:missing.append("战绩")
 	warning="远征已保存，"+"与".join(missing)+"待补写" if missing else ""
+	var file: String=slot.path+".retry"
+	if missing:
+		var data:={"atlas":profile.found if profile.atlas_dirty else {},"records":records}
+		if not slot._replace(file,data,slot._decode):
+			warning+="，暂存失败，请在退出前重试"
+	else:
+		for name in [file,file+".bak"]:
+			if FileAccess.file_exists(name):DirAccess.remove_absolute(name)

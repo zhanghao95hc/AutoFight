@@ -113,7 +113,23 @@ func bells() -> void:
 	for legacy in [true,false]:
 		for late in [false,true]:
 			bell_boundary(late,legacy)
-	print("T12 inclusive 300 and late 301, legacy and current")
+	for rules in ["journey-0.3","journey-0.5","journey-0.7"]:
+		var input:=setup(2,6).battle_data()
+		input.rules=rules
+		if rules=="journey-0.3":input.erase("tuning")
+		var b:=A.new(input)
+		for i in 4:
+			var who=b.hazards.bells[i%2]
+			b.tick=200+110*i
+			lethal(b,b.unit(1),who)
+			b._finish()
+			check(b.hazards.revivals==i,"T12 stop is not revival")
+			b.tick+=100
+			b._finish()
+			var want:=1260 if rules=="journey-0.3" else 2535 if rules=="journey-0.7" and i>=2 else 5915
+			check(who.hp==want and b.hazards.revivals==i+1,"T12 %s recovery #%d"%[rules,i+1])
+		check(A.new(input).hazards.revivals==0,"T12 counter resets")
+	print("T12 inclusive 300, late 301, shared recovery and resets across three versions")
 
 func bell_boundary(late: bool,legacy: bool) -> void:
 	var data:=setup(2,6).battle_data()

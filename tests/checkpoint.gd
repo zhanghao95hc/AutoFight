@@ -17,7 +17,14 @@ func verify() -> void:
 	var args:=OS.get_cmdline_user_args()
 	var ok:=false
 	if "--write" in args:
-		g.new_run(17)
+		# This fixture is a persisted P1 campaign. New practice sessions
+		# now run in memory, so restore the legacy slot through Continue.
+		g.run.begin(17,-1)
+		if not slot.store(g.run.s):
+			quit(1)
+			return
+		g.home()
+		g.resume_game()
 		g.do_action("enter:N1")
 		g.shop_buy(0)
 		g.shop_buy(1)

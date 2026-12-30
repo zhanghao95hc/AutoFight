@@ -143,10 +143,10 @@ func build(u) -> void:
 	arm.position=Vector3(0.24,0.613,0)
 	f.rod(Vector3.ZERO,Vector3(0,-0.035,0.24),0.127,LEATHER)
 	f.oval(Vector3(0,0,0.24),Vector3.ONE*0.136,metal)
-	if u.code in ["U09","U11","E06","E07","E08","E09","E14","U12"]:
+	if u.code in ["U09","U11","E06","E07","E08","E09","E14","U12","S04"]:
 		var gem:=Color("#a6fafc") if u.code=="U09" else (Color("#bb66fa") if not u.enemy else GOLD)
 		f.rod(Vector3(0,-0.52,0.24),Vector3(0,0.83,0.24),0.056,INK)
-		if u.code=="U12":
+		if u.code in ["U12","S04"]:
 			f.rod(Vector3(0,0.74,0.24),Vector3(-0.49,0.63,0.24),0.082,STEEL)
 			f.point(Vector3(-0.58,0.54,0.24),Vector3(0.13,0.31,0.079),STEEL,Vector3(0,0,137))
 		else:
@@ -266,6 +266,13 @@ func _regalia(f,u,trim: Color) -> void:
 			for i in 5:
 				f.point(Vector3((i-2)*.1,1.27-.051*abs(i-2),0),Vector3(.14,.40,.124),Color("#acfbff"),Vector3(0,0,46-i*23))
 		"U11","E09","S02","S04":
+			if u.code=="S04":
+				# Contract summons have a forked crest and reaping hook. The
+				# ordinary bone soldier retains a single crest and short sword.
+				f.post(Vector3.UP*1.16,Vector3(.68,.15,.66),Color("#492f64"))
+				f.box(Vector3(0,1.18,.344),Vector3(.15,.15,.055),GOLD,Vector3(0,0,45))
+				for d in [-1,1]:
+					f.point(Vector3(.33*d,1.35,0),Vector3(.2,.55,.23),GOLD,Vector3(0,0,-27*d))
 			var z:=.286
 			f.oval(Vector3(0,1.02,z-.072),Vector3(.46,.35,.26),bone)
 			f.box(Vector3(0,.884,z),Vector3(.29,.15,.085),bone)
@@ -408,7 +415,15 @@ func _bell(f,east: bool) -> void:
 	f.post(Vector3.UP*0.21,Vector3(0.87,0.07,0.87),GOLD)
 	f.oval(Vector3.UP*0.9,Vector3(0.53,0.79,0.48),INK)
 	f.box(Vector3(0,1.03,0.22),Vector3(0.28,0.06,0.06),glow)
-	f.point(Vector3.UP*1.48,Vector3(0.54,0.77,0.54),enamel,Vector3(-17,0,0))
+	if east:
+		# A tuning fork silhouette opposite the west bell's solitary spire.
+		f.post(Vector3.UP*1.37,Vector3(.59,.25,.59),enamel)
+		for d in [-1,1]:
+			f.point(Vector3(d*.23,1.59,0),Vector3(.28,.6,.31),enamel,Vector3(0,0,-18*d))
+			f.oval(Vector3(d*.315,1.82,0),Vector3.ONE*.117,GOLD)
+		f.box(Vector3(0,1.38,.303),Vector3(.16,.16,.04),glow,Vector3(0,0,45))
+	else:
+		f.point(Vector3.UP*1.48,Vector3(0.54,0.77,0.54),enamel,Vector3(-17,0,0))
 	f.post(Vector3.UP*1.24,Vector3(0.87,0.07,0.87),GOLD)
 	for side in [-1,1]:
 		f.rod(Vector3(0,0.85,0),Vector3(0.34*side,0.63,0.18),0.17,enamel)

@@ -62,7 +62,9 @@ func _settings() -> void:
 			tx(labels[i],x+4,y+34,19,PAPER,328)
 			button("toggle:"+ids[i],x+352,y,146,52,"开启" if enabled else "关闭",1 if enabled else 3)
 		button("fullscreen",810,656,498,52,"切换全屏 / 窗口")
-		tx("窄窗口或较大界面下，详情与提示可在棋盘两侧展开。",286,764,16,DIM)
+		button("quality",286,726,300,48,"画质    /    "+("低负载" if cfg.prefs.low else "标准"),1 if cfg.prefs.low else 0,17)
+		for i in 4:
+			button("resolution:"+str(i),598+i*179,726,168,48,["1280×720","1600×900","1920×1080","2560×1440"][i],3,16)
 	elif tab==1:
 		for i in 5:
 			_range_option(["master","music","ambience","combat","ui"][i],["总音量","音乐","环境","战斗","界面"][i],286,320+i*82,true)
@@ -91,6 +93,19 @@ func _range_option(id: String,label: String,x: int,y: int,wide:=false) -> void:
 func _atlas() -> void:
 	var p=game.profile
 	var tab: int=game.tab_index
+	if tab==6:
+		_window("构筑手册","三种可以从第一幕开始准备的队伍。没有指定遗物也可以换装。")
+		button("atlas_tab:0",286,251,210,47,"‹ 返回图鉴")
+		for i in Voices.BUILDS.size():
+			var guide: Array=Voices.BUILDS[i]
+			var y:=318+i*145
+			panel_box(286,y,1028,132,STORM)
+			insignia(["R13","R16","R01"][i],Vector2(336,y+60),34,GOLD)
+			tx(guide[0],395,y+41,21,GOLD,235)
+			tx(guide[1],662,y+41,18,TEAL,614)
+			wrap_text(guide[2],395,y+77,885,16,PAPER,22,2)
+			tx(guide[3],395,y+115,15,DIM,884)
+		return
 	var ids: Array=p.catalog[tab]
 	var known:=ids.filter(func(k):return p.found.has(k)).size()
 	_window("远征图鉴","已见   %d / %d      ·      %s"%[known,ids.size(),p.HINTS[tab]])
@@ -124,7 +139,8 @@ func _atlas() -> void:
 		tx("未发现    /    "+code,889,398,24,GOLD)
 		wrap_text(p.HINTS[tab],889,455,375,18,DIM,30)
 		tx("试摆与回放不改变图鉴。",889,609,16,DIM)
-	button("guide",858,699,456,53,"重新开启提示与操作说明")
+	button("atlas_tab:6",858,676,456,44,"构筑手册    ·    三套阵容与替代品",1,17)
+	button("guide",858,730,456,53,"重新开启提示与操作说明")
 
 func _statistics() -> void:
 	var b=game.sim

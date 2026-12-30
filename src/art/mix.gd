@@ -47,22 +47,27 @@ func setup(options: Dictionary) -> void:
 func gain(group: String) -> float:
 	return (prefs.master*prefs[group])/10000.0
 
-func cue(id: String,amount:=1.0,tick:=-1) -> void:
+var priority_until:=0.0
+
+func cue(id: String,amount:=1.0,tick:=-1,signal_id:="") -> void:
 	if not clips.has(id):return
 	var ui:=id in INTERFACE
 	var group:="ui" if ui else "combat"
 	if not gain(group) or (not ui and frozen):return
 	var key: String="weapon" if id in ["strike","arrow"] else id
-	if stamp-recent.get(key,-1.0)<(0.055 if ui else 0.1):return
+	if signal_id:key=signal_id
+	if not signal_id and stamp-recent.get(key,-1.0)<(0.055 if ui else 0.1):return
 	var same:=0
 	for voice in playing:
 		if voice.key==key:same+=1
 	if same>=4:return
+	if signal_id or id in ["inhale","bell","wings"]:priority_until=stamp+.60
 	recent[key]=stamp
 	var p:=AudioStreamPlayer.new()
 	p.stream=clips[id]
+	if signal_id:p.pitch_scale={"break":.78,"stop":.84,"revive":1.18}[signal_id]
 	var volume:=amount*(0.96 if id in ["guard","inhale","breath","bell"] else 0.54)
-	p.volume_linear=gain(group)*volume
+	p.volume_linear=gain(group)*volume*(.4 if stamp<priority_until and key=="weapon" else 1.)
 	add_child(p)
 	p.play()
 	playing.append({"p":p,"key":key,"volume":volume,"group":group})
@@ -74,6 +79,10 @@ func _read_events(b) -> void:
 	for i in range(last_event,b.events.size()):
 		var e: Dictionary=b.events[i]
 		match e.key:
+			"alert":
+				if e.has("stop_hp"):cue("bell",.94,e.tick,"stop")
+				elif e.get("revived",false):cue("heal",1.35,e.tick,"revive")
+				elif "boss_id" in b and b.boss_id and e.src==b.boss_id and not e.dst:cue("guard",1,e.tick,"break")
 			"warning":
 				cue("inhale" if e.skill=="breath" else "bell",1,e.tick)
 				if e.skill=="breath":breath_at=e.tick+36
@@ -105,6 +114,7 @@ func attach(sim) -> void:
 	watching=sim.get_instance_id()
 	last_event=sim.events.size()
 	recent.clear()
+	priority_until=0.0
 	kick=0
 	breath_at=sim.hazards.breath_due if "hazards" in sim and sim.hazards.breath_due else -1
 	for v in playing:
@@ -122,6 +132,7 @@ func advance(game,delta: float) -> void:
 	stage=("prepare" if game.phase=="ready" else "boss" if boss else "battle") if field else "route"
 	frozen=not field or game.clock.paused or game.overlay!="" or game.dragging_time
 	var quiet:=0.33 if frozen and field or field and game.phase=="done" else 1.0
+	if stamp<priority_until:quiet*=.52
 	for id in tracks:
 		var p: AudioStreamPlayer=tracks[id]
 		var goal:=0.0
@@ -139,7 +150,7 @@ func advance(game,delta: float) -> void:
 			player.queue_free()
 			playing.remove_at(i)
 		else:
-			player.volume_linear=v.volume*gain(v.group)
+			player.volume_linear=v.volume*gain(v.group)*(.4 if stamp<priority_until and v.key=="weapon" else 1.)
 	kick=maxf(0,kick-5*delta)
 	if field and game.phase in ["battle","done"] and not frozen:
 		_read_events(b)

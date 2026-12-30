@@ -163,17 +163,26 @@ func _arrivals() -> void:
 			{"origin":origin,"cell":q,"parent":u.parent_event})
 
 func _proximity() -> Dictionary:
+	# Only a living guard's ward can trigger interception. Retain proximity
+	# even while that guard is stunned or cooling down, including hidden foes.
 	var result := {}
+	var wards: Dictionary={}
+	for g in units:
+		if g.hp>0 and g.cmd=="C05":wards[g.ward]=true
+	if not wards:return result
 	for u in units:
-		if u.hp<=0 or u.enemy:
+		if u.hp<=0 or u.enemy or not wards.has(u.id):
 			continue
-		for t in targets(u,false):
-			if Grid.dist(t.pos,u.pos)<=1:
+		for t in units:
+			if t.hp>0 and t.enemy and Grid.dist(t.pos,u.pos)<=1:
 				result[Vector2i(u.id,t.id)] = true
 	return result
 
 func _intercepts() -> void:
 	var now := _proximity()
+	if not now:
+		_adjacent=now
+		return
 	var chances := []
 	for pair in now:
 		if _adjacent.has(pair):
@@ -212,7 +221,7 @@ func _intercepts() -> void:
 		t.stun = maxi(t.stun,tick+20)
 		record("guard",g.id,t.id,g.title+"拦截"+t.title+" · 眩晕 1 秒","C05",{"ward":g.ward,"until":t.stun})
 		_cancel(t,"护卫拦截")
-	_adjacent = _proximity()
+	_adjacent = _proximity() if handled else now
 
 func _on_guard(_g: Unit,_t: Unit) -> void:
 	pass
@@ -233,7 +242,7 @@ func _refresh() -> void:
 			u.mana(4)
 			if tick>=1220:
 				_queue(null,u,100,"ember")
-		_schedule(u)
+		if u.enemy:_schedule(u)
 	if tick==1100:
 		record("alert",0,0,"还剩 5 秒进入残火阶段")
 	if tick==1200:
@@ -375,7 +384,7 @@ func _commit_actions() -> void:
 		if mark[2]==tick:
 			record("cancel",mark[0],mark[1],"突刺取消 · 护卫拦截成功","stab",{"parent":mark[3]})
 	for u in units:
-		if u.hp<=0 or u.act in ["","walk","leap"] or u.stun>tick:
+		if u.hp<=0 or not u.act or u.act=="walk" or u.act=="leap" or u.stun>tick:
 			continue
 		if u.act not in ["U01","U02","E03"]:
 			if not _legal_release(u):

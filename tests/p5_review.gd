@@ -91,6 +91,7 @@ func run():
 	g.sync_state(false)
 	var last: Dictionary=late.history.back()
 	g.start_review()
+	await wait_seek()
 	verify(g.review_entry.opening.attempt==2 and g.review_entry.opening.fire==1 and not last.win,"failed retry identity")
 	verify(g.sim.tick==maxi(0,last.first_loss-60),"rewind to first formal casualty")
 	g.run.s=state

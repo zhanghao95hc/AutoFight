@@ -5,14 +5,16 @@ static func windows(b) -> Array:
 	var entries: Array=[]
 	for start in b.events:
 		if not start.has("stop_hp") or start.stop_hp<=0:continue
-		var stats:={"at":start.tick,"peer":start.peer,"hp":start.stop_hp,"shield":start.stop_shield,"damage":0,"west":0,"east":0,"walk":0,"delay":-1,"revived":false}
+		var stats:={"at":start.tick,"peer":start.peer,"hp":start.stop_hp,"shield":start.stop_shield,"damage":0,"west":0,"east":0,"walk":0,"delay":-1,"revived":false,"revival_hp":0}
 		var active:=false
 		for e in b.events:
 			if is_same(start,e):
 				active=true
 				continue
 			if not active or e.tick>start.tick+100:continue
-			if e.get("revived",false) and e.src==start.src:stats.revived=true
+			if e.get("revived",false) and e.src==start.src:
+				stats.revived=true
+				stats.revival_hp=e.get("restored",roundi(b.unit(start.src).max_hp*.35))
 			if e.key=="hit" and e.dst==start.peer:
 				stats.damage+=e.lost
 				if e.get("from",Grid.NONE).x<5:stats.west+=e.lost
@@ -57,7 +59,7 @@ static func lines(b) -> Array:
 		rows.append([maxi(0,t-30),"正面抵消 %d   ·   %s   ·   "%[b.front_loss,worst]+("首次侧击 %.2f 秒"%(t*.05) if t>=0 else "未从侧后方命中"),
 			"前排留住随从，给一名输出手下突袭，或让射手靠近 D3、G3。"])
 	for w in windows(b):
-		var title: String="追击%s   ·   剩 %d 生命 + %d 盾   ·   "%[b.unit(w.peer).title,w.hp,w.shield]+("超窗复苏" if w.revived else "双停钟" if b.outcome=="win" else "战斗结束")
+		var title: String="追击%s   ·   剩 %d 生命 + %d 盾   ·   "%[b.unit(w.peer).title,w.hp,w.shield]+("复苏 +%d"%w.revival_hp if w.revived else "双停钟" if b.outcome=="win" else "战斗结束")
 		var detail: String="实扣 %d（西 %d / 东 %d）   ·   "%[w.damage,w.west,w.east]+("首次伤害 +%.2f 秒"%(w.delay*.05) if w.delay>=0 else "无伤害")+"   ·   移动 %.2f 人秒"%(w.walk*.05)
 		rows.append([w.at,title,detail])
 	for r in breaths(b):

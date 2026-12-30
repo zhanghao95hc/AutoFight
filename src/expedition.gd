@@ -4,10 +4,15 @@ const Act=preload("res://src/core/act_battle.gd")
 const Journey=preload("res://src/run/journey.gd")
 const Archive=preload("res://src/run/archive.gd")
 const DB=preload("res://src/core/chapter.gd")
+const Voices=preload("res://src/run/voices.gd")
 const ActPanel=preload("res://src/ui/campaign.gd")
 
 var run:=Journey.new()
 var archive:=Archive.new()
+var lease:=preload("res://src/run/session_lock.gd").new()
+var campaign_slot: Archive
+var practice:=preload("res://src/run/practice.gd").new("memory://practice")
+var resume_practice:=false
 var page:="title"
 var resume_data: Dictionary={}
 var seed_text:=""
@@ -34,6 +39,16 @@ var modal_return:=""
 var report_side:=0
 var report_id:=0
 var guide_step:=0
+var recap: Dictionary={}
+var recap_id:=""
+var primary_focused:=false
+
+func evidence() -> Dictionary:
+	var id: String=run.s.token+"-"+str(sim.get_instance_id())
+	if recap_id!=id:
+		recap=preload("res://src/run/after_action.gd").inspect(sim)
+		recap_id=id
+	return recap
 var scout_station:=0
 var scout_branch:=0
 var scout_return:=""
@@ -66,14 +81,26 @@ var relic_index:=0
 var finale: Node3D
 
 func _ready() -> void:
+	if not OS.is_debug_build() and not lease.acquire(OS.get_user_data_dir()):
+		printerr("Storage is in use or not writable")
+		OS.alert("本次测试进度正被使用或目录不可写。请先关闭其他游戏窗口，并确认有写入权限。","余烬远征")
+		set_process(false)
+		set_process_input(false)
+		get_tree().quit(2)
+		return
 	get_window().min_size=Vector2i(960,540)
 	get_tree().auto_accept_quit=false
+	campaign_slot=archive
 	profile.bind(archive)
+	var previous:=archive.restore()
+	if not archive.protected_slot:persistence.recover_extras(archive,profile,previous)
+	last_error=persistence.warning
 	skip_tips=not profile.prefs.tips
 	add_child(mixer)
 	mixer.setup(profile.prefs)
 	table.in_campaign=true
 	add_child(table)
+	apply_quality()
 	hud.free()
 	hud=ActPanel.new()
 	hud.game=self
@@ -82,6 +109,24 @@ func _ready() -> void:
 	get_viewport().size_changed.connect(_layout)
 	_layout()
 	home()
+
+func apply_quality() -> void:
+	var low: bool=profile.prefs.low
+	table.sun.shadow_enabled=not low
+	table.low_detail=low
+	get_viewport().msaa_3d=Viewport.MSAA_DISABLED if low else Viewport.MSAA_2X
+
+func resize_window(target: Vector2i) -> void:
+	var win:=get_window()
+	var area:=DisplayServer.screen_get_usable_rect(win.current_screen)
+	var maximum:=area.size-Vector2i(16,48)
+	if target.x>maximum.x or target.y>maximum.y:
+		profile.warning="窗口超出可用桌面。请选小一档或使用全屏。"
+		return
+	profile.warning=""
+	win.mode=Window.MODE_WINDOWED
+	win.size=target
+	win.position=area.position+(area.size-target)/2
 
 func _layout() -> void:
 	table.margin=(get_viewport().get_visible_rect().size-Vector2(1600,900))*.5
@@ -92,6 +137,10 @@ func _layout() -> void:
 	hud.vignette.position=-table.margin
 	hud.vignette.size=get_viewport().get_visible_rect().size
 	table.align_camera()
+
+func _exit_tree() -> void:
+	tape.cancel()
+	lease.release()
 
 func _notification(what: int) -> void:
 	if what==NOTIFICATION_WM_CLOSE_REQUEST and is_inside_tree():
@@ -121,6 +170,10 @@ func save_leave() -> bool:
 
 func save_run() -> void:
 	if official or replay_only or persistence.pending:return
+	if archive==practice:
+		if practice.store(run.s):saved_at=run.s.tick
+		else:last_error="演练进度无效"
+		return
 	if not persistence.commit(archive,profile,run.s):
 		clear_pick()
 		hud.queue_redraw()
@@ -149,6 +202,7 @@ func save_action(action: String) -> void:
 	hud.queue_redraw()
 
 func clear_pick() -> void:
+	primary_focused=false
 	dragging_time=false
 	tape.cursor=-1
 	market_slot=-1
@@ -191,7 +245,10 @@ func home() -> void:
 	replay_only=false
 	tape.clear()
 	page="title"
+	archive=campaign_slot
 	resume_data=archive.restore()
+	resume_practice=not resume_data and not practice.saved.is_empty()
+	if resume_practice:resume_data=practice.restore()
 	persistence.last=persistence.location(resume_data)
 	book=archive.book()
 	phase="ready"
@@ -204,6 +261,7 @@ func home() -> void:
 	hud.queue_redraw()
 
 func new_run(number: int) -> void:
+	archive=practice if company<0 else campaign_slot
 	run.begin(number,company)
 	skip_tips=not profile.prefs.tips
 	guide_step=0
@@ -215,9 +273,10 @@ func new_run(number: int) -> void:
 	sync_state()
 
 func resume_game() -> void:
+	archive=practice if resume_practice else campaign_slot
 	run.s=resume_data.duplicate(true)
 	saved_at=run.s.tick
-	profile.note(run.s)
+	if archive!=practice:profile.note(run.s)
 	sync_state(false)
 
 func sync_state(save:=true) -> void:
@@ -332,6 +391,9 @@ func fight() -> void:
 func primary() -> void:
 	if persistence.pending:return
 	if replay_only:
+		if tape.working:
+			clock.paused=not clock.paused
+			return
 		if sim.tick>=review_entry.tick:
 			seek_review(0)
 			clock.paused=false
@@ -435,6 +497,7 @@ func shop_buy(slot: int,cell: String="") -> void:
 		if cell!="":
 			selected=bought
 		build_prep()
+		if not persistence.pending:toast(DB.name_of(code)+"  "+Voices.line(code))
 	else:
 		toast("待命区已满或落点不可用")
 
@@ -456,7 +519,8 @@ func _merge(branch: String) -> void:
 				selected=id
 			build_prep()
 			mixer.cue("upgrade")
-			toast("进阶成功 · "+DB.title(run.find(id)))
+		var advanced:=run.find(id)
+		if not persistence.pending:toast(DB.title(advanced)+"  "+Voices.line(advanced.code,advanced.branch))
 	else:
 		toast("当前材料不足")
 
@@ -526,11 +590,25 @@ func start_review(index:=-1) -> void:
 	phase="battle"
 	table.framing="battle"
 	table.reset_camera()
-	seek_review((maxi(0,review_loss-60) if review_loss>=0 else maxi(0,review_entry.tick-100)) if not review_entry.win else 0)
+	request_seek((maxi(0,review_loss-60) if review_loss>=0 else maxi(0,review_entry.tick-100)) if not review_entry.win else 0)
 	clock.paused=false
 
+func request_seek(at: int) -> void:
+	if not replay_only:return
+	at=clampi(at,0,review_entry.tick)
+	clock.paused=true
+	if not tape.request(sim,at):
+		seek_review(at)
+	else:
+		tape.cursor=at
+		hud.queue_redraw()
+
 func seek_review(at: int) -> void:
+	tape.cancel()
 	tape.seek(sim,clampi(at,0,review_entry.tick))
+	_install_frame()
+
+func _install_frame() -> void:
 	tape.cursor=-1
 	if not sim.unit(selected):
 		selected=sim.units[0].id
@@ -543,6 +621,15 @@ func seek_review(at: int) -> void:
 	hud.queue_redraw()
 
 func _review_step(delta: float) -> void:
+	if tape.working:
+		var ready=tape.slice_until(7500)
+		if ready:
+			var play_on_arrival:=not clock.paused
+			sim=ready
+			_install_frame()
+			clock.paused=not play_on_arrival or sim.tick>=review_entry.tick
+		hud.queue_redraw()
+		return
 	if not overlay:
 		clock.advance(sim,delta,review_entry.tick)
 		if sim.tick>=review_entry.tick:
@@ -613,9 +700,9 @@ func do_action(action: String) -> void:
 		save_action(action)
 		return
 	if action=="save_extras":
-		persistence.retry_extras(archive,profile)
+		persistence.retry_extras(campaign_slot,profile)
 		last_error=persistence.warning
-		book=archive.book()
+		book=campaign_slot.book()
 		hud.queue_redraw()
 		return
 	var args:=action.split(":")
@@ -642,6 +729,10 @@ func do_action(action: String) -> void:
 			page="contract"
 		"company":company=int(arg)
 		"continue":resume_game()
+		"practice_continue":
+			resume_practice=true
+			resume_data=practice.restore()
+			resume_game()
 		"finish":
 			finale.queue_free()
 			finale=null
@@ -670,14 +761,21 @@ func do_action(action: String) -> void:
 			pending={"index":int(arg)}
 			open_panel("replacement")
 		"playback":start_review(int(arg))
+		"moment":
+			start_review(int(arg))
+			if replay_only:request_seek(maxi(0,review_entry.moment[0]-60))
 		"same":
 			company=run.s.contract if run.s.full else -1
 			seed_text=str(run.s.seed)
-			resume_data=archive.restore()
+			resume_data=campaign_slot.restore()
+			resume_practice=false
 			page="contract"
 		"new":
-			if resume_data and resume_data.phase not in ["lost","won"]:
-				ask("start","覆盖当前远征？","确认将用新的委托替换未完成的远征。")
+			if company>=0 and campaign_slot.protected_slot:
+				home()
+				return
+			if company>=0 and not resume_practice and resume_data and resume_data.phase not in ["lost","won"]:
+				ask("start","覆盖当前远征？","%s · 第 %d 幕 %s · %d 火种。确认后将替换这支队伍。"%[DB.CONTRACTS[resume_data.contract],resume_data.act,resume_data.node if resume_data.node else "选路",resume_data.fire])
 			else:
 				do_action("start")
 		"start":new_run(maxi(1,int(seed_text)))
@@ -763,14 +861,14 @@ func do_action(action: String) -> void:
 		"review":start_review()
 		"cue":
 			start_review()
-			if replay_only:seek_review(int(arg.get_slice("-",0)))
+			if replay_only:request_seek(int(arg.get_slice("-",0)))
 		"review_back":sync_state(false)
-		"seek":seek_review(int(arg))
-		"jump_loss":seek_review(maxi(0,review_loss-60))
-		"jump_end":seek_review(maxi(0,review_entry.tick-100))
+		"seek":request_seek(int(arg))
+		"jump_loss":request_seek(maxi(0,review_loss-60))
+		"jump_end":request_seek(maxi(0,review_entry.tick-100))
 		"boss_jump":
 			var marks: Array=review_entry.get("alerts",[])
-			seek_review(marks[0] if marks else (100 if review_entry.act==3 else 80))
+			request_seek(marks[0] if marks else (100 if review_entry.act==3 else 80))
 		"intro_tip":
 			skip_tips=not skip_tips
 			profile.prefs.tips=not skip_tips
@@ -778,6 +876,8 @@ func do_action(action: String) -> void:
 		_:
 			if _stage_action(key,arg):
 				sync_state()
+				if not persistence.pending and key in ["visit","commission"] and arg in DB.POOL:
+					toast(DB.name_of(arg)+"  "+Voices.line(arg))
 	refresh_hover()
 	hud.queue_redraw()
 
@@ -795,7 +895,7 @@ func _extra_action(key: String,arg: String,args: PackedStringArray) -> bool:
 		"note_page":note_page=int(arg)
 		"revisit":
 			start_review()
-			seek_review(int(arg))
+			request_seek(int(arg))
 		"scout":
 			if overlay!="scout":scout_return=overlay
 			scout_station=clampi(int(arg),0,6)
@@ -825,9 +925,15 @@ func _extra_action(key: String,arg: String,args: PackedStringArray) -> bool:
 		"defaults":
 			profile.prefs=profile.DEFAULTS.duplicate()
 			profile.keys=profile.BINDINGS.duplicate()
+			apply_quality()
 			profile.save_options()
 			skip_tips=false
 		"bind":bind_key=int(arg)
+		"quality":
+			profile.prefs.low=not profile.prefs.low
+			apply_quality()
+			profile.save_options()
+		"resolution":resize_window([Vector2i(1280,720),Vector2i(1600,900),Vector2i(1920,1080),Vector2i(2560,1440)][int(arg)])
 		"fullscreen":
 			var window:=get_window()
 			window.mode=Window.MODE_WINDOWED if window.mode==Window.MODE_FULLSCREEN else Window.MODE_FULLSCREEN
@@ -874,6 +980,9 @@ func _key(e: InputEventKey) -> void:
 			do_action("finish")
 		return
 	if e.keycode==KEY_ESCAPE:
+		if primary_focused:
+			primary_focused=false
+			return
 		if not overlay and drawer:
 			drawer=""
 			return
@@ -898,10 +1007,20 @@ func _key(e: InputEventKey) -> void:
 			seed_text+=char(e.unicode)
 		elif e.keycode==KEY_ENTER:
 			do_action("new")
+	elif page=="field" and e.keycode in [KEY_ENTER,KEY_KP_ENTER] and not overlay:
+		if choosing or drag_id or gear_idx>=0 or drag_trade:return
+		if phase=="ready" and not primary_focused and hud.action_at(cursor)!="primary":
+			primary_focused=true
+			toast("已选中开战。再按一次确认，Esc 取消。")
+			hud.queue_redraw()
+			return
+		primary_focused=false
+		if phase!="done":primary()
 	elif page=="field" or e.keycode in [KEY_F1,KEY_F11]:
 		super._key(e)
 
 func _input(event: InputEvent) -> void:
+	if event is InputEventMouseButton and event.pressed:primary_focused=false
 	if event is InputEventMouse and table.margin!=Vector2.ZERO:
 		event=event.duplicate()
 		event.position-=table.margin
@@ -971,6 +1090,7 @@ func _input(event: InputEvent) -> void:
 	if event.pressed:
 		var hit:=hud.action_at(cursor)
 		if replay_only and hit=="timeline":
+			tape.cancel()
 			dragging_time=true
 			_timeline()
 		elif hit:
@@ -1010,7 +1130,7 @@ func _input(event: InputEvent) -> void:
 	elif dragging_time:
 		_timeline()
 		dragging_time=false
-		seek_review(tape.cursor)
+		request_seek(tape.cursor)
 	elif prep:
 		if carry_slot>=0:
 			choosing=false

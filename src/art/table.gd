@@ -20,6 +20,7 @@ var margin:=Vector2.ZERO
 var reveal:=0.0
 var pan := Vector2.ZERO
 var ambient := 0.0
+var low_detail:=false
 var sun:=DirectionalLight3D.new()
 var fill:=DirectionalLight3D.new()
 var last_event := 0
@@ -233,7 +234,7 @@ func update_pose(dt: float, time: float, active: bool, selected: int,
 		align_camera()
 	elif framing=="title":
 		align_camera()
-	land.animate(ambient)
+	if not low_detail:land.animate(ambient)
 	land.orient(rotation_index)
 	land.expose_units(rotation_index,battle,dt)
 	if land.mill:

@@ -3,7 +3,7 @@ extends RefCounted
 const DB=preload("res://src/core/chapter.gd")
 const Archive=preload("res://src/run/archive.gd")
 const DEFAULTS={"master":80,"music":55,"ambience":50,"combat":80,"ui":70,"scale":100,"font":100,
-	"shake":true,"calm":false,"numbers":true,"slow":false,"colors":false,"coords":false,"tips":true}
+	"shake":true,"calm":false,"numbers":true,"slow":false,"colors":false,"coords":false,"tips":true,"low":false}
 const BINDINGS=[KEY_SPACE,KEY_ENTER,KEY_Q,KEY_E,KEY_R,KEY_TAB,KEY_L,KEY_F1,KEY_F11,KEY_1,KEY_2,KEY_3,KEY_4]
 const LABELS=["预览 / 暂停","确认 / 开战","向左旋转","向右旋转","复位镜头","全场状态","战斗记录","操作说明","切换全屏","半速","正常速度","二倍速","四倍速"]
 const CATEGORIES=["团员","分支","装备","遗物","敌军","首领"]

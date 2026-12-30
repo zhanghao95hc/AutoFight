@@ -4,6 +4,7 @@ const DB=preload("res://src/core/chapter.gd")
 var relics: Array
 var links: Array
 var boss_id:=0
+var commanders: Array[Unit]=[]
 var fractured:=false
 var smash_start:=80
 var smash_due:=0
@@ -25,6 +26,7 @@ var endgame_hero:=0
 var last_caster:=0
 var rewind_targets: Dictionary={}
 var seed_id:=0
+var direct_execution:=false
 var has_flags:=false
 var reaction_depth:=0
 var reaction_count:=0
@@ -36,6 +38,8 @@ const SECONDARY=["ember","reflect","burn","barrel","pool","follow","extra","rico
 func _init(data: Dictionary) -> void:
 	super(data)
 	seed_id=data.get("seed",0)
+	direct_execution=data.get("rules","")==preload("res://src/core/balance.gd").CURRENT
+	hazards.declining=direct_execution
 	relics=data.get("relics",[])
 	links=data.get("links",[])
 	var members:=units.filter(func(u):return not u.enemy)
@@ -43,6 +47,7 @@ func _init(data: Dictionary) -> void:
 	var copy: Unit
 	for u in units:
 		hazards.register(u)
+		if u.enemy and u.code.begins_with("B"):commanders.append(u)
 		if u.code=="B01":
 			boss_id=u.id
 		if u.enemy:
@@ -218,7 +223,7 @@ func _skill_range(u: Unit) -> int:
 func _rush(u: Unit) -> bool:
 	return u.cmd=="C04" and u.first_hit and tick<=(160 if boss_id else 80)
 
-func _rank(u: Unit, v: Unit, route: Dictionary, flank: bool) -> Array:
+func _rank(u: Unit, v: Unit, cost: int, flank: bool) -> Array:
 	var priority:=0.0
 	var d:=Grid.dist(u.pos,v.pos)
 	if u.taunt_id==v.id:
@@ -235,9 +240,33 @@ func _rank(u: Unit, v: Unit, route: Dictionary, flank: bool) -> Array:
 		priority=d
 	elif v.id==u.focus and u.blocked<20:
 		priority=-1
-	return [priority,route.g,d,float(v.hp)/v.max_hp,v.id]
+	return [priority,cost,d,float(v.hp)/v.max_hp,v.id]
+
+# Immobile units cannot improve by moving. With a decapitation order any
+# reachable boss at cost zero outranks all other paths. Keep the same tie-breaks.
+func _direct(u: Unit,stationary: bool) -> Dictionary:
+	var pick: Array=[]
+	var radius:=u.reach if stationary else grid.radius(u.pos,u.reach)
+	for t: Unit in (units if stationary else commanders):
+		if t.enemy==u.enemy or not t.hp or t.hidden or Grid.dist(u.pos,t.pos)>radius:continue
+		if u.code!="S03" and not grid.sight(u.pos,t.pos):continue
+		var candidate:=_rank(u,t,0,false)
+		if not pick or candidate<pick:pick=candidate
+	if not pick:return {}
+	return {"path":[],"focus":pick[4],"reason":Roster.COMMANDS[u.cmd]}
 
 func plan(u: Unit,taken: Dictionary) -> Dictionary:
+	if u.cmd=="C00" and (u.code=="S03" or u.code.begins_with("B")):
+		return _direct(u,true)
+	if u.cmd=="C02" and not u.taunt_id and not u.enemy and not u.derived and commanders:
+		var direct:=_direct(u,false)
+		if direct:return direct
+	# For autonomous / hold orders an attackable focus has the unique
+	# best priority and zero movement cost. Other rankings still use all ties.
+	if u.focus and u.blocked<20 and not u.taunt_id and (u.cmd=="C00" or u.cmd=="C01") and u.code!="E10" and u.code!="S03" and not u.code.begins_with("B"):
+		var target:=unit(u.focus)
+		if target and target.hp>0 and not target.hidden and target.enemy!=u.enemy and grid.in_range(u.pos,target.pos,grid.radius(u.pos,u.reach)):
+			return {"path":[],"focus":target.id,"reason":Roster.COMMANDS[u.cmd]}
 	var rush:=_rush(u)
 	var rules:=_movement(u)
 	var leash:=Grid.NONE
@@ -266,7 +295,7 @@ func plan(u: Unit,taken: Dictionary) -> Dictionary:
 	var bounds: Array=[]
 	for t in enemies:
 		var steps:=maxi(0,Grid.dist(u.pos,t.pos)-max_reach)
-		bounds.append(_rank(u,t,{"g":steps*rules.stride},rush))
+		bounds.append(_rank(u,t,steps*rules.stride,rush))
 	bounds.sort()
 	for lower in bounds:
 		if score and lower>=score:break
@@ -283,7 +312,7 @@ func plan(u: Unit,taken: Dictionary) -> Dictionary:
 			loc=grid.route(u.pos,t.pos,u.reach,taken,leash,true,rules)
 		if not loc:
 			continue
-		var candidate:=_rank(u,t,loc,rush)
+		var candidate:=_rank(u,t,loc.g,rush)
 		if not score or candidate<score:
 			score=candidate
 			best={"path":loc.path,"focus":t.id,"reason":"绕到石像侧面" if rules.flank else Roster.COMMANDS[u.cmd]}
@@ -294,7 +323,7 @@ func plan(u: Unit,taken: Dictionary) -> Dictionary:
 	return best
 
 func _avoid(u: Unit,taken: Dictionary) -> Vector2i:
-	return hazards.avoid(self,u,taken)
+	return hazards.avoid(self,u,taken) if hazards.breath_due else Grid.NONE
 
 func _decide() -> void:
 	for u in units:
@@ -372,7 +401,7 @@ func _arrivals() -> void:
 	if has_flags:
 		_update_auras()
 	for u in units:
-		_record_move(u)
+		if u.pos!=u.old_pos:_record_move(u)
 
 func _weakest(list: Array) -> Unit:
 	var pick: Unit=null
@@ -461,6 +490,7 @@ func _try_cast(u: Unit) -> bool:
 	return false
 
 func _legal_release(u: Unit) -> bool:
+	if u.act=="attack" and u.code!="S03":return super._legal_release(u)
 	if u.act in hazards.ACTIONS:
 		return true
 	if u.act in ["U06","U08","U10","E05"]:
@@ -764,12 +794,12 @@ func _release(u: Unit) -> void:
 						_grant(u,v,180)
 
 func _commit_actions() -> void:
-	hazards.terrain(self)
+	if hazards.pools:hazards.terrain(self)
 	for part in delayed:
 		if part[0]==tick:
 			_pierce(part[1],part[2],part[3],true)
 	for u in units:
-		if u.hp==0:
+		if u.hp==0 or not u.burns:
 			continue
 		for source in u.burns.keys():
 			var burn: Dictionary=u.burns[source]
@@ -793,6 +823,7 @@ func _damage(u: Unit,v: Unit,h: Dictionary) -> int:
 	if h.act=="ember":
 		return roundi(v.max_hp*0.04)
 	if h.act=="execute":
+		h.magic=false
 		return roundi(h.raw/100.0)
 	var bonus:=0
 	if h.act not in SECONDARY:
@@ -870,6 +901,8 @@ func _reactions(u: Unit,v: Unit,h: Dictionary,lost: int) -> void:
 	if h.act in ["U12","reap"] and u.branch=="B":
 		_heal(u,u,roundi(lost*0.65),"drain")
 	var spines: int=(25 if "I03" in v.gear else 0)+(20 if artifact(v,"R13") else 0)
+	# Old simulations returned early here on execution before queuing thorns.
+	if v.code=="E11" and h.act=="execute" and not direct_execution:return
 	if v.code=="E11" and not h.magic:
 		spines+=20
 	if spines:
@@ -879,6 +912,10 @@ func _reactions(u: Unit,v: Unit,h: Dictionary,lost: int) -> void:
 func _apply() -> void:
 	reaction_count=0
 	reaction_depth=0
+	if not _hits and not heals and not _taunts and not _aid and not impulses:
+		if not boss_id or fractured or unit(boss_id).hp*2>unit(boss_id).max_hp:
+			reaction_depth=1
+			return
 	while true:
 		reaction_depth+=1
 		reaction_count+=_hits.size()+heals.size()
@@ -918,7 +955,7 @@ func _apply_wave() -> void:
 			if hp and not v.hp:
 				killer[v.id]=[h.src,event,h.act]
 			_reactions(u,v,h,lost)
-	_heal_batch()
+	if heals:_heal_batch()
 	for pair in _taunts:
 		if alive(pair.x) and alive(pair.y):
 			var v:=unit(pair.y)

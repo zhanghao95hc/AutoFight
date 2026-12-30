@@ -1,0 +1,1595 @@
+{
+  "current": {
+    "runs": 720,
+    "battles": 9762,
+    "clears": 715,
+    "failed": [
+      [
+        11,
+        1,
+        3,
+        "3-X"
+      ],
+      [
+        29,
+        1,
+        2,
+        "3-X"
+      ],
+      [
+        32,
+        1,
+        3,
+        "3-X"
+      ],
+      [
+        43,
+        1,
+        3,
+        "3-X"
+      ],
+      [
+        55,
+        1,
+        2,
+        "3-X"
+      ]
+    ],
+    "first_loss_by_station": {
+      "3-X": 15,
+      "3-N3": 9,
+      "2-X": 1,
+      "2-B": 3,
+      "1-B": 1,
+      "2-N3": 1
+    },
+    "bosses": {
+      "1": {
+        "first": {
+          "n": 720,
+          "median_s": 40.525,
+          "short": 100,
+          "target": 611,
+          "long": 9,
+          "timeout": 1,
+          "lost": 1,
+          "deaths": 375,
+          "third": 0
+        },
+        "retry": {
+          "n": 1,
+          "median_s": 75.0,
+          "short": 0,
+          "target": 0,
+          "long": 1,
+          "timeout": 1,
+          "lost": 0,
+          "deaths": 3,
+          "third": 0
+        },
+        "ranged": {
+          "n": 360,
+          "median_s": 42.225,
+          "short": 36,
+          "target": 321,
+          "long": 3,
+          "timeout": 1,
+          "lost": 0,
+          "deaths": 184,
+          "third": 0
+        },
+        "hybrid": {
+          "n": 360,
+          "median_s": 49.025,
+          "short": 19,
+          "target": 318,
+          "long": 23,
+          "timeout": 3,
+          "lost": 1,
+          "deaths": 108,
+          "third": 0
+        }
+      },
+      "2": {
+        "first": {
+          "n": 720,
+          "median_s": 44.65,
+          "short": 95,
+          "target": 623,
+          "long": 2,
+          "timeout": 0,
+          "lost": 3,
+          "deaths": 290,
+          "third": 260
+        },
+        "retry": {
+          "n": 3,
+          "median_s": 47.55,
+          "short": 0,
+          "target": 3,
+          "long": 0,
+          "timeout": 0,
+          "lost": 0,
+          "deaths": 1,
+          "third": 2
+        },
+        "split": {
+          "n": 360,
+          "median_s": 44.075,
+          "short": 58,
+          "target": 299,
+          "long": 3,
+          "timeout": 0,
+          "lost": 0,
+          "deaths": 74,
+          "third": 118
+        },
+        "finish": {
+          "n": 360,
+          "median_s": 57.6,
+          "short": 0,
+          "target": 337,
+          "long": 23,
+          "timeout": 1,
+          "lost": 1,
+          "deaths": 43,
+          "third": 275
+        },
+        "wings": {
+          "n": 360,
+          "median_s": 44.2,
+          "short": 75,
+          "target": 284,
+          "long": 1,
+          "timeout": 0,
+          "lost": 0,
+          "deaths": 116,
+          "third": 154
+        }
+      },
+      "3": {
+        "first": {
+          "n": 715,
+          "median_s": 43.9,
+          "short": 47,
+          "target": 668,
+          "long": 0,
+          "timeout": 0,
+          "lost": 0,
+          "deaths": 268,
+          "third": 0
+        },
+        "retry": {
+          "n": 0,
+          "median_s": null,
+          "short": 0,
+          "target": 0,
+          "long": 0,
+          "timeout": 0,
+          "lost": 0,
+          "deaths": 0,
+          "third": 0
+        },
+        "line": {
+          "n": 357,
+          "median_s": 42.0,
+          "short": 44,
+          "target": 312,
+          "long": 1,
+          "timeout": 0,
+          "lost": 0,
+          "deaths": 118,
+          "third": 0
+        },
+        "space": {
+          "n": 357,
+          "median_s": 43.1,
+          "short": 33,
+          "target": 323,
+          "long": 1,
+          "timeout": 0,
+          "lost": 0,
+          "deaths": 147,
+          "third": 0
+        },
+        "guard": {
+          "n": 357,
+          "median_s": 45.0,
+          "short": 21,
+          "target": 336,
+          "long": 0,
+          "timeout": 0,
+          "lost": 0,
+          "deaths": 88,
+          "third": 0
+        }
+      }
+    },
+    "variants": 2874
+  },
+  "primary": {
+    "absent": [],
+    "fireouts": 1,
+    "retries": 0,
+    "original": {
+      "prior": {
+        "n": 180,
+        "median_s": 45.325,
+        "short": 27,
+        "target": 137,
+        "long": 16,
+        "timeout": 0,
+        "lost": 0,
+        "deaths": 55,
+        "third": 65
+      },
+      "current": {
+        "n": 180,
+        "median_s": 44.825,
+        "short": 27,
+        "target": 153,
+        "long": 0,
+        "timeout": 0,
+        "lost": 0,
+        "deaths": 52,
+        "third": 65
+      },
+      "by_company": [
+        {
+          "n": 60,
+          "median_s": 45.625,
+          "short": 7,
+          "target": 53,
+          "long": 0,
+          "timeout": 0,
+          "lost": 0,
+          "deaths": 1,
+          "third": 23
+        },
+        {
+          "n": 60,
+          "median_s": 44.375,
+          "short": 12,
+          "target": 48,
+          "long": 0,
+          "timeout": 0,
+          "lost": 0,
+          "deaths": 40,
+          "third": 21
+        },
+        {
+          "n": 60,
+          "median_s": 43.75,
+          "short": 8,
+          "target": 52,
+          "long": 0,
+          "timeout": 0,
+          "lost": 0,
+          "deaths": 11,
+          "third": 21
+        }
+      ]
+    },
+    "proposed": {
+      "prior": {
+        "n": 180,
+        "median_s": 46.25,
+        "short": 22,
+        "target": 136,
+        "long": 22,
+        "timeout": 0,
+        "lost": 0,
+        "deaths": 27,
+        "third": 55
+      },
+      "current": {
+        "n": 180,
+        "median_s": 46.25,
+        "short": 22,
+        "target": 155,
+        "long": 3,
+        "timeout": 0,
+        "lost": 0,
+        "deaths": 26,
+        "third": 55
+      },
+      "by_company": [
+        {
+          "n": 60,
+          "median_s": 45.5,
+          "short": 4,
+          "target": 56,
+          "long": 0,
+          "timeout": 0,
+          "lost": 0,
+          "deaths": 0,
+          "third": 18
+        },
+        {
+          "n": 60,
+          "median_s": 43.8,
+          "short": 15,
+          "target": 45,
+          "long": 0,
+          "timeout": 0,
+          "lost": 0,
+          "deaths": 20,
+          "third": 19
+        },
+        {
+          "n": 60,
+          "median_s": 47.625,
+          "short": 3,
+          "target": 54,
+          "long": 3,
+          "timeout": 0,
+          "lost": 0,
+          "deaths": 6,
+          "third": 18
+        }
+      ]
+    }
+  },
+  "held": {
+    "absent": [],
+    "fireouts": 0,
+    "retries": 0,
+    "original": {
+      "prior": {
+        "n": 180,
+        "median_s": 45.325,
+        "short": 24,
+        "target": 139,
+        "long": 17,
+        "timeout": 0,
+        "lost": 0,
+        "deaths": 84,
+        "third": 65
+      },
+      "current": {
+        "n": 180,
+        "median_s": 45.15,
+        "short": 24,
+        "target": 155,
+        "long": 1,
+        "timeout": 0,
+        "lost": 0,
+        "deaths": 81,
+        "third": 65
+      },
+      "by_company": [
+        {
+          "n": 60,
+          "median_s": 49.325,
+          "short": 3,
+          "target": 57,
+          "long": 0,
+          "timeout": 0,
+          "lost": 0,
+          "deaths": 2,
+          "third": 29
+        },
+        {
+          "n": 60,
+          "median_s": 44.6,
+          "short": 15,
+          "target": 44,
+          "long": 1,
+          "timeout": 0,
+          "lost": 0,
+          "deaths": 56,
+          "third": 19
+        },
+        {
+          "n": 60,
+          "median_s": 43.225,
+          "short": 6,
+          "target": 54,
+          "long": 0,
+          "timeout": 0,
+          "lost": 0,
+          "deaths": 23,
+          "third": 17
+        }
+      ]
+    },
+    "proposed": {
+      "prior": {
+        "n": 180,
+        "median_s": 46.25,
+        "short": 18,
+        "target": 146,
+        "long": 16,
+        "timeout": 0,
+        "lost": 0,
+        "deaths": 40,
+        "third": 52
+      },
+      "current": {
+        "n": 180,
+        "median_s": 46.175,
+        "short": 18,
+        "target": 161,
+        "long": 1,
+        "timeout": 0,
+        "lost": 0,
+        "deaths": 40,
+        "third": 52
+      },
+      "by_company": [
+        {
+          "n": 60,
+          "median_s": 47.475,
+          "short": 1,
+          "target": 59,
+          "long": 0,
+          "timeout": 0,
+          "lost": 0,
+          "deaths": 1,
+          "third": 21
+        },
+        {
+          "n": 60,
+          "median_s": 42.325,
+          "short": 16,
+          "target": 44,
+          "long": 0,
+          "timeout": 0,
+          "lost": 0,
+          "deaths": 24,
+          "third": 13
+        },
+        {
+          "n": 60,
+          "median_s": 48.8,
+          "short": 1,
+          "target": 58,
+          "long": 1,
+          "timeout": 0,
+          "lost": 0,
+          "deaths": 15,
+          "third": 18
+        }
+      ]
+    }
+  },
+  "rescue": {
+    "11": {
+      "original": {
+        "gold": 10,
+        "first": false,
+        "tick": 496,
+        "attempts": 2,
+        "won": false
+      },
+      "lanes": {
+        "gold": 10,
+        "first": true,
+        "tick": 702,
+        "attempts": 1,
+        "won": true
+      },
+      "skirt": {
+        "gold": 10,
+        "first": false,
+        "tick": 483,
+        "attempts": 2,
+        "won": false
+      },
+      "rush": {
+        "gold": 10,
+        "first": true,
+        "tick": 779,
+        "attempts": 1,
+        "won": true
+      },
+      "cut": {
+        "gold": 10,
+        "first": false,
+        "tick": 558,
+        "attempts": 2,
+        "won": false
+      },
+      "guard": {
+        "gold": 10,
+        "first": true,
+        "tick": 808,
+        "attempts": 1,
+        "won": true
+      },
+      "gear": {
+        "gold": 10,
+        "first": false,
+        "tick": 598,
+        "attempts": 2,
+        "won": false
+      }
+    },
+    "32": {
+      "original": {
+        "gold": 11,
+        "first": false,
+        "tick": 462,
+        "attempts": 3,
+        "won": false
+      },
+      "lanes": {
+        "gold": 11,
+        "first": true,
+        "tick": 611,
+        "attempts": 1,
+        "won": true
+      },
+      "skirt": {
+        "gold": 11,
+        "first": true,
+        "tick": 727,
+        "attempts": 1,
+        "won": true
+      },
+      "rush": {
+        "gold": 11,
+        "first": false,
+        "tick": 518,
+        "attempts": 3,
+        "won": false
+      },
+      "cut": {
+        "gold": 11,
+        "first": true,
+        "tick": 534,
+        "attempts": 1,
+        "won": true
+      },
+      "guard": {
+        "gold": 11,
+        "first": false,
+        "tick": 480,
+        "attempts": 3,
+        "won": false
+      },
+      "gear": {
+        "gold": 11,
+        "first": false,
+        "tick": 429,
+        "attempts": 3,
+        "won": true
+      }
+    },
+    "43": {
+      "original": {
+        "gold": 10,
+        "first": false,
+        "tick": 511,
+        "attempts": 3,
+        "won": false
+      },
+      "lanes": {
+        "gold": 10,
+        "first": false,
+        "tick": 870,
+        "attempts": 3,
+        "won": true
+      },
+      "skirt": {
+        "gold": 10,
+        "first": true,
+        "tick": 728,
+        "attempts": 1,
+        "won": true
+      },
+      "rush": {
+        "gold": 10,
+        "first": false,
+        "tick": 684,
+        "attempts": 3,
+        "won": false
+      },
+      "cut": {
+        "gold": 10,
+        "first": true,
+        "tick": 537,
+        "attempts": 1,
+        "won": true
+      },
+      "guard": {
+        "gold": 10,
+        "first": false,
+        "tick": 559,
+        "attempts": 3,
+        "won": false
+      },
+      "gear": {
+        "gold": 10,
+        "first": false,
+        "tick": 518,
+        "attempts": 3,
+        "won": true
+      }
+    },
+    "29": {
+      "original": {
+        "gold": 10,
+        "first": false,
+        "tick": 504,
+        "attempts": 3,
+        "won": false
+      },
+      "lanes": {
+        "gold": 10,
+        "first": false,
+        "tick": 601,
+        "attempts": 3,
+        "won": true
+      },
+      "skirt": {
+        "gold": 10,
+        "first": true,
+        "tick": 782,
+        "attempts": 1,
+        "won": true
+      },
+      "rush": {
+        "gold": 10,
+        "first": false,
+        "tick": 749,
+        "attempts": 3,
+        "won": false
+      },
+      "cut": {
+        "gold": 10,
+        "first": true,
+        "tick": 500,
+        "attempts": 1,
+        "won": true
+      },
+      "guard": {
+        "gold": 10,
+        "first": true,
+        "tick": 750,
+        "attempts": 1,
+        "won": true
+      },
+      "gear": {
+        "gold": 10,
+        "first": false,
+        "tick": 545,
+        "attempts": 3,
+        "won": false
+      }
+    },
+    "55": {
+      "original": {
+        "gold": 10,
+        "first": false,
+        "tick": 474,
+        "attempts": 3,
+        "won": false
+      },
+      "lanes": {
+        "gold": 10,
+        "first": false,
+        "tick": 405,
+        "attempts": 3,
+        "won": true
+      },
+      "skirt": {
+        "gold": 10,
+        "first": false,
+        "tick": 433,
+        "attempts": 3,
+        "won": false
+      },
+      "rush": {
+        "gold": 10,
+        "first": false,
+        "tick": 816,
+        "attempts": 3,
+        "won": false
+      },
+      "cut": {
+        "gold": 10,
+        "first": false,
+        "tick": 541,
+        "attempts": 3,
+        "won": false
+      },
+      "guard": {
+        "gold": 10,
+        "first": false,
+        "tick": 613,
+        "attempts": 3,
+        "won": false
+      },
+      "gear": {
+        "gold": 10,
+        "first": false,
+        "tick": 598,
+        "attempts": 3,
+        "won": false
+      }
+    }
+  },
+  "additional": {
+    "star": {
+      "n": 8,
+      "wins": 8,
+      "stars": 8
+    },
+    "pivot": {
+      "n": 48,
+      "wins": 48,
+      "stars": 1
+    },
+    "control": {
+      "n": 48,
+      "wins": 47,
+      "stars": 0
+    }
+  },
+  "base": {
+    "runs": 720,
+    "battles": 9764,
+    "clears": 715,
+    "failed": [
+      [
+        11,
+        1,
+        3,
+        "3-X"
+      ],
+      [
+        29,
+        1,
+        2,
+        "3-X"
+      ],
+      [
+        32,
+        1,
+        3,
+        "3-X"
+      ],
+      [
+        43,
+        1,
+        3,
+        "3-X"
+      ],
+      [
+        55,
+        1,
+        2,
+        "3-X"
+      ]
+    ],
+    "first_loss_by_station": {
+      "3-X": 15,
+      "3-N3": 9,
+      "2-X": 1,
+      "2-B": 5,
+      "1-B": 1,
+      "2-N3": 1
+    },
+    "bosses": {
+      "1": {
+        "first": {
+          "n": 720,
+          "median_s": 40.525,
+          "short": 100,
+          "target": 611,
+          "long": 9,
+          "timeout": 1,
+          "lost": 1,
+          "deaths": 375,
+          "third": 0
+        },
+        "retry": {
+          "n": 1,
+          "median_s": 75.0,
+          "short": 0,
+          "target": 0,
+          "long": 1,
+          "timeout": 1,
+          "lost": 0,
+          "deaths": 3,
+          "third": 0
+        },
+        "ranged": {
+          "n": 360,
+          "median_s": 42.225,
+          "short": 36,
+          "target": 321,
+          "long": 3,
+          "timeout": 1,
+          "lost": 0,
+          "deaths": 184,
+          "third": 0
+        },
+        "hybrid": {
+          "n": 360,
+          "median_s": 49.025,
+          "short": 19,
+          "target": 318,
+          "long": 23,
+          "timeout": 3,
+          "lost": 1,
+          "deaths": 108,
+          "third": 0
+        }
+      },
+      "2": {
+        "first": {
+          "n": 720,
+          "median_s": 45.125,
+          "short": 95,
+          "target": 552,
+          "long": 73,
+          "timeout": 2,
+          "lost": 5,
+          "deaths": 312,
+          "third": 260
+        },
+        "retry": {
+          "n": 5,
+          "median_s": 65.0,
+          "short": 0,
+          "target": 3,
+          "long": 2,
+          "timeout": 0,
+          "lost": 0,
+          "deaths": 2,
+          "third": 3
+        },
+        "split": {
+          "n": 360,
+          "median_s": 44.075,
+          "short": 58,
+          "target": 266,
+          "long": 36,
+          "timeout": 0,
+          "lost": 0,
+          "deaths": 78,
+          "third": 118
+        },
+        "finish": {
+          "n": 360,
+          "median_s": 64.2,
+          "short": 0,
+          "target": 242,
+          "long": 118,
+          "timeout": 1,
+          "lost": 1,
+          "deaths": 62,
+          "third": 275
+        },
+        "wings": {
+          "n": 360,
+          "median_s": 44.575,
+          "short": 75,
+          "target": 224,
+          "long": 61,
+          "timeout": 1,
+          "lost": 1,
+          "deaths": 126,
+          "third": 154
+        }
+      },
+      "3": {
+        "first": {
+          "n": 715,
+          "median_s": 43.9,
+          "short": 47,
+          "target": 668,
+          "long": 0,
+          "timeout": 0,
+          "lost": 0,
+          "deaths": 268,
+          "third": 0
+        },
+        "retry": {
+          "n": 0,
+          "median_s": null,
+          "short": 0,
+          "target": 0,
+          "long": 0,
+          "timeout": 0,
+          "lost": 0,
+          "deaths": 0,
+          "third": 0
+        },
+        "line": {
+          "n": 357,
+          "median_s": 42.0,
+          "short": 44,
+          "target": 312,
+          "long": 1,
+          "timeout": 0,
+          "lost": 0,
+          "deaths": 118,
+          "third": 0
+        },
+        "space": {
+          "n": 357,
+          "median_s": 43.1,
+          "short": 33,
+          "target": 323,
+          "long": 1,
+          "timeout": 0,
+          "lost": 0,
+          "deaths": 147,
+          "third": 0
+        },
+        "guard": {
+          "n": 357,
+          "median_s": 45.0,
+          "short": 21,
+          "target": 336,
+          "long": 0,
+          "timeout": 0,
+          "lost": 0,
+          "deaths": 88,
+          "third": 0
+        }
+      }
+    },
+    "variants": 2877
+  },
+  "identical_before_optimization": 720,
+  "economy": {
+    "control": {
+      "n": 60,
+      "clear": 60,
+      "failures": [],
+      "rerolls": 34.47,
+      "paid": 34.42,
+      "spend": 131.83,
+      "interest": 4.87,
+      "deaths": 11.67,
+      "fights": 815,
+      "benched": 0.57,
+      "first_star_median": 2.0,
+      "without_star": 0,
+      "free_unused": 0,
+      "waiting_pairs": 7.68,
+      "policy_switches": 0
+    },
+    "limit": {
+      "n": 60,
+      "clear": 59,
+      "failures": [
+        [
+          66,
+          1,
+          false,
+          "3-N3"
+        ]
+      ],
+      "rerolls": 36.5,
+      "paid": 36.45,
+      "spend": 135.85,
+      "interest": 9.32,
+      "deaths": 12.55,
+      "fights": 816,
+      "benched": 0.62,
+      "first_star_median": 2.0,
+      "without_star": 0,
+      "free_unused": 0,
+      "waiting_pairs": 8.42,
+      "policy_switches": 0
+    },
+    "save": {
+      "n": 60,
+      "clear": 59,
+      "failures": [
+        [
+          66,
+          1,
+          false,
+          "3-N3"
+        ]
+      ],
+      "rerolls": 35.85,
+      "paid": 35.8,
+      "spend": 134.6,
+      "interest": 8.17,
+      "deaths": 13.08,
+      "fights": 817,
+      "benched": 0.58,
+      "first_star_median": 3.0,
+      "without_star": 0,
+      "free_unused": 0,
+      "waiting_pairs": 7.82,
+      "policy_switches": 0
+    },
+    "pairs": {
+      "n": 60,
+      "clear": 60,
+      "failures": [],
+      "rerolls": 29.23,
+      "paid": 29.08,
+      "spend": 131.67,
+      "interest": 4.63,
+      "deaths": 16.92,
+      "fights": 817,
+      "benched": 0.59,
+      "first_star_median": 2.0,
+      "without_star": 0,
+      "free_unused": 1,
+      "waiting_pairs": 10.53,
+      "policy_switches": 0
+    },
+    "pivot": {
+      "n": 60,
+      "clear": 60,
+      "failures": [],
+      "rerolls": 29.32,
+      "paid": 29.27,
+      "spend": 131.53,
+      "interest": 4.32,
+      "deaths": 10.52,
+      "fights": 811,
+      "benched": 1.3,
+      "first_star_median": 2.0,
+      "without_star": 0,
+      "free_unused": 0,
+      "waiting_pairs": 8.87,
+      "policy_switches": 56
+    },
+    "thorns": {
+      "n": 60,
+      "clear": 60,
+      "failures": [],
+      "rerolls": 31.52,
+      "paid": 31.47,
+      "spend": 131.48,
+      "interest": 4.78,
+      "deaths": 9.95,
+      "fights": 818,
+      "benched": 1.25,
+      "first_star_median": 2.0,
+      "without_star": 0,
+      "free_unused": 0,
+      "waiting_pairs": 9.83,
+      "policy_switches": 0,
+      "formed": 60,
+      "triggered": 51,
+      "cleared_without": 15,
+      "without_seeds": [
+        62,
+        63,
+        66,
+        69
+      ],
+      "missing": "R13",
+      "trigger": "reflect",
+      "total": 194097
+    },
+    "guns": {
+      "n": 60,
+      "clear": 60,
+      "failures": [],
+      "rerolls": 29.23,
+      "paid": 29.18,
+      "spend": 131.12,
+      "interest": 4.15,
+      "deaths": 9.13,
+      "fights": 813,
+      "benched": 1.64,
+      "first_star_median": 2.0,
+      "without_star": 0,
+      "free_unused": 0,
+      "waiting_pairs": 10.28,
+      "policy_switches": 0,
+      "formed": 60,
+      "triggered": 60,
+      "cleared_without": 18,
+      "without_seeds": [
+        64,
+        65,
+        66,
+        67,
+        68,
+        70
+      ],
+      "missing": "R16",
+      "trigger": "distant",
+      "total": 3678335
+    },
+    "bones": {
+      "n": 60,
+      "clear": 57,
+      "failures": [
+        [
+          66,
+          1,
+          false,
+          "1-B"
+        ],
+        [
+          66,
+          2,
+          true,
+          "1-B"
+        ],
+        [
+          70,
+          1,
+          false,
+          "1-B"
+        ]
+      ],
+      "rerolls": 27.33,
+      "paid": 27.28,
+      "spend": 126.62,
+      "interest": 4.02,
+      "deaths": 14.32,
+      "fights": 797,
+      "benched": 1.74,
+      "first_star_median": 2.0,
+      "without_star": 0,
+      "free_unused": 0,
+      "waiting_pairs": 9.78,
+      "policy_switches": 0,
+      "formed": 58,
+      "triggered": 58,
+      "cleared_without": 25,
+      "without_seeds": [
+        61,
+        62,
+        63,
+        66,
+        67,
+        68,
+        69,
+        70
+      ],
+      "missing": "R01",
+      "trigger": "derived_loss",
+      "total": 2821,
+      "conversions": 989
+    },
+    "pets": {
+      "n": 30,
+      "clear": 29,
+      "failures": [
+        [
+          62,
+          1,
+          false,
+          "3-N3"
+        ]
+      ],
+      "rerolls": 28.37,
+      "paid": 28.27,
+      "spend": 130.63,
+      "interest": 4.03,
+      "deaths": 12.5,
+      "fights": 409,
+      "benched": 1.8,
+      "first_star_median": 2.0,
+      "without_star": 0,
+      "free_unused": 0,
+      "waiting_pairs": 11.2,
+      "policy_switches": 0
+    },
+    "solo": {
+      "n": 30,
+      "clear": 29,
+      "failures": [
+        [
+          63,
+          1,
+          true,
+          "3-X"
+        ]
+      ],
+      "rerolls": 32.87,
+      "paid": 32.8,
+      "spend": 131.0,
+      "interest": 4.67,
+      "deaths": 11.77,
+      "fights": 408,
+      "benched": 0.87,
+      "first_star_median": 2.0,
+      "without_star": 0,
+      "free_unused": 0,
+      "waiting_pairs": 8.83,
+      "policy_switches": 0
+    },
+    "frost": {
+      "n": 30,
+      "clear": 30,
+      "failures": [],
+      "rerolls": 33.17,
+      "paid": 32.83,
+      "spend": 131.97,
+      "interest": 4.9,
+      "deaths": 10.13,
+      "fights": 407,
+      "benched": 0.92,
+      "first_star_median": 2.0,
+      "without_star": 0,
+      "free_unused": 0,
+      "waiting_pairs": 8.23,
+      "policy_switches": 0
+    },
+    "strike": {
+      "n": 30,
+      "clear": 29,
+      "failures": [
+        [
+          62,
+          2,
+          false,
+          "3-N3"
+        ]
+      ],
+      "rerolls": 30.2,
+      "paid": 30.1,
+      "spend": 130.9,
+      "interest": 4.6,
+      "deaths": 16.6,
+      "fights": 410,
+      "benched": 1.37,
+      "first_star_median": 2.0,
+      "without_star": 0,
+      "free_unused": 0,
+      "waiting_pairs": 9.1,
+      "policy_switches": 0
+    },
+    "chain": {
+      "n": 30,
+      "clear": 29,
+      "failures": [
+        [
+          62,
+          2,
+          false,
+          "1-B"
+        ]
+      ],
+      "rerolls": 31.57,
+      "paid": 31.47,
+      "spend": 128.83,
+      "interest": 4.53,
+      "deaths": 14.3,
+      "fights": 403,
+      "benched": 1.03,
+      "first_star_median": 2.0,
+      "without_star": 0,
+      "free_unused": 0,
+      "waiting_pairs": 8.73,
+      "policy_switches": 0
+    },
+    "time": {
+      "n": 30,
+      "clear": 28,
+      "failures": [
+        [
+          63,
+          1,
+          false,
+          "3-N3"
+        ],
+        [
+          63,
+          1,
+          true,
+          "3-N3"
+        ]
+      ],
+      "rerolls": 31.23,
+      "paid": 31.2,
+      "spend": 129.9,
+      "interest": 4.57,
+      "deaths": 9.7,
+      "fights": 407,
+      "benched": 1.11,
+      "first_star_median": 2.0,
+      "without_star": 0,
+      "free_unused": 0,
+      "waiting_pairs": 9,
+      "policy_switches": 0
+    },
+    "heal": {
+      "n": 30,
+      "clear": 29,
+      "failures": [
+        [
+          64,
+          0,
+          true,
+          "3-X"
+        ]
+      ],
+      "rerolls": 29.4,
+      "paid": 29.37,
+      "spend": 130.43,
+      "interest": 3.97,
+      "deaths": 10.17,
+      "fights": 408,
+      "benched": 1.54,
+      "first_star_median": 2.0,
+      "without_star": 0,
+      "free_unused": 0,
+      "waiting_pairs": 10.37,
+      "policy_switches": 0
+    },
+    "invert": {
+      "n": 30,
+      "clear": 30,
+      "failures": [],
+      "rerolls": 34.7,
+      "paid": 34.6,
+      "spend": 132.2,
+      "interest": 5.0,
+      "deaths": 10.1,
+      "fights": 407,
+      "benched": 0.53,
+      "first_star_median": 2.0,
+      "without_star": 0,
+      "free_unused": 0,
+      "waiting_pairs": 7.2,
+      "policy_switches": 0
+    }
+  },
+  "branches": {
+    "U01A": 377,
+    "U01B": 85,
+    "U02A": 14,
+    "U02B": 300,
+    "U03A": 94,
+    "U03B": 472,
+    "U04A": 26,
+    "U04B": 546,
+    "U05A": 335,
+    "U05B": 16,
+    "U06A": 60,
+    "U06B": 574,
+    "U07A": 411,
+    "U07B": 50,
+    "U08A": 85,
+    "U08B": 328,
+    "U09A": 424,
+    "U09B": 26,
+    "U10A": 50,
+    "U10B": 411,
+    "U11A": 537,
+    "U11B": 54,
+    "U12A": 34,
+    "U12B": 205
+  },
+  "pairs": {
+    "U01": {
+      "pairs": 48,
+      "wins": [
+        48,
+        48
+      ],
+      "different_outcome": 0
+    },
+    "U02": {
+      "pairs": 49,
+      "wins": [
+        49,
+        49
+      ],
+      "different_outcome": 0
+    },
+    "U03": {
+      "pairs": 46,
+      "wins": [
+        46,
+        46
+      ],
+      "different_outcome": 0
+    },
+    "U04": {
+      "pairs": 51,
+      "wins": [
+        51,
+        51
+      ],
+      "different_outcome": 0
+    },
+    "U05": {
+      "pairs": 33,
+      "wins": [
+        33,
+        33
+      ],
+      "different_outcome": 0
+    },
+    "U06": {
+      "pairs": 53,
+      "wins": [
+        53,
+        53
+      ],
+      "different_outcome": 0
+    },
+    "U07": {
+      "pairs": 50,
+      "wins": [
+        50,
+        49
+      ],
+      "different_outcome": 1
+    },
+    "U08": {
+      "pairs": 37,
+      "wins": [
+        37,
+        37
+      ],
+      "different_outcome": 0
+    },
+    "U09": {
+      "pairs": 36,
+      "wins": [
+        36,
+        36
+      ],
+      "different_outcome": 0
+    },
+    "U10": {
+      "pairs": 39,
+      "wins": [
+        39,
+        39
+      ],
+      "different_outcome": 0
+    },
+    "U11": {
+      "pairs": 31,
+      "wins": [
+        30,
+        30
+      ],
+      "different_outcome": 0
+    },
+    "U12": {
+      "pairs": 29,
+      "wins": [
+        28,
+        29
+      ],
+      "different_outcome": 1
+    }
+  },
+  "forks": {
+    "fixed": {
+      "pairs": 30,
+      "won": [
+        30,
+        30
+      ],
+      "prize": 30,
+      "A": {
+        "barrel": 0,
+        "silence": 30,
+        "allies": 0,
+        "enemies": 0
+      },
+      "B": {
+        "barrel": 30,
+        "silence": 9,
+        "allies": 11492,
+        "enemies": 12196
+      },
+      "2-N3": {
+        "pairs": 30,
+        "actions": 22,
+        "policy": 0,
+        "team": 20
+      },
+      "2-B": {
+        "pairs": 30,
+        "actions": 24,
+        "policy": 0,
+        "team": 18
+      },
+      "3-B": {
+        "pairs": 30,
+        "actions": 18,
+        "policy": 0,
+        "team": 18
+      }
+    },
+    "pivot": {
+      "pairs": 30,
+      "won": [
+        30,
+        30
+      ],
+      "prize": 30,
+      "A": {
+        "barrel": 0,
+        "silence": 29,
+        "allies": 0,
+        "enemies": 0
+      },
+      "B": {
+        "barrel": 29,
+        "silence": 7,
+        "allies": 13362,
+        "enemies": 13502
+      },
+      "2-N3": {
+        "pairs": 30,
+        "actions": 24,
+        "policy": 14,
+        "team": 23
+      },
+      "2-B": {
+        "pairs": 30,
+        "actions": 27,
+        "policy": 14,
+        "team": 24
+      },
+      "3-B": {
+        "pairs": 30,
+        "actions": 25,
+        "policy": 11,
+        "team": 24
+      }
+    },
+    "1-B": {
+      "n": 30,
+      "wins": 30,
+      "breath": 0,
+      "front": 17291,
+      "deaths": 16,
+      "median_s": 45.4
+    },
+    "auto": {
+      "n": 30,
+      "wins": 21,
+      "breath": 0,
+      "front": 689711,
+      "deaths": 25,
+      "median_s": 70.025
+    },
+    "flank": {
+      "n": 30,
+      "wins": 30,
+      "breath": 0,
+      "front": 336536,
+      "deaths": 13,
+      "median_s": 67.7
+    },
+    "3-B": {
+      "n": 30,
+      "wins": 30,
+      "breath": 34417,
+      "front": 0,
+      "deaths": 19,
+      "median_s": 46.65
+    },
+    "short": {
+      "n": 30,
+      "wins": 30,
+      "breath": 42551,
+      "front": 0,
+      "deaths": 24,
+      "median_s": 55.025
+    },
+    "reserve": {
+      "n": 30,
+      "wins": 30,
+      "breath": 45843,
+      "front": 0,
+      "deaths": 22,
+      "median_s": 53.25
+    },
+    "regular": {
+      "n": 30,
+      "wins": 30,
+      "breath": 31123,
+      "front": 0,
+      "deaths": 18,
+      "median_s": 47.125
+    }
+  }
+}
