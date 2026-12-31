@@ -61,7 +61,7 @@ func update_gallery(dt: float) -> void:
 		if showing_action:
 			if actor_playing:
 				actor_tick=fmod(actor_tick+dt*(10. if actor_slow else 20.),Portrait.DURATIONS[actor_motion])
-			miniatures[i].preview(actor_motion,actor_tick)
+			miniatures[i].preview(actor_motion,actor_tick,game.profile.prefs.colors)
 		else:miniatures[i].pose(dt)
 
 func portrait_or_icon(idx: int,id: String,point: Vector2,radius: float,c: Color) -> void:

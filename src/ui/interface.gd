@@ -82,6 +82,7 @@ func _side() -> void:
 	var actor=game.table.pieces[u.id]
 	var live:bool=game.phase=="battle" and u.hp>0 and not u.stopped and u.stun<=b.tick
 	var winding:bool=live and actor.wind>=0.
+	var flying:bool=winding and Skill.flight(u,game.sim_time)>=0.
 	var released:bool=live and actor.release_age>=0. and actor.release_age<Skill.SPAN
 	var auto_hit:bool=live and not winding and not released and (u.act=="attack" or actor.swing_type=="attack" and game.sim_time-actor.last_swing<4.)
 	var color := _team_ink(u.enemy)
@@ -93,7 +94,7 @@ func _side() -> void:
 		var badge:=Rect2(X+242,161,76,32)
 		chip(badge,tone,4)
 		chip(badge.grow(-1.5),Color("#202a42") if auto_hit else Color("#503421"),3)
-		tx("普攻" if auto_hit else "蓄力" if winding else "释放" if actor.frame_index in [18,20] else "收势",X+244,183,16,tone,72,MID,1)
+		tx("普攻" if auto_hit else "飞行" if flying else "蓄力" if winding else "释放" if actor.frame_index in [18,20] else "收势",X+244,183,16,tone,72,MID,1)
 	tx(("敌军" if u.enemy else "我方")+" · "+Kit.NAMES[Kit.badge(u.code)],X+70,221,15,color,136)
 	tx(Grid.label(u.pos)+"   "+Grid.NAMES[b.grid.at(u.pos)],X+201,221,16,DIM,117,END)
 	var s: int=u.shield()
@@ -127,7 +128,8 @@ func _side() -> void:
 	var title:String="翼击" if wings else Roster.STATS[u.code][8]
 	tx(title,X+51,424,20,hue,120,HORIZONTAL_ALIGNMENT_LEFT,1)
 	var state_text:String="敌方行动" if u.enemy else "召唤能力" if u.derived else ["","一星技能","二星技能","三星技能"][clampi(u.star,1,3)]
-	if winding:
+	if flying:state_text="弹道飞行中"
+	elif winding:
 		state_text="蓄力中" if actor.charge>0. else "还需 %.2f 秒"%maxf(0.,(u.due-game.sim_time)*.05)
 	elif released:state_text="技能释放" if actor.frame_index in [18,20] else "收势中"
 	tx(state_text,X+170,423,15,GOLD if hot_skill else DIM,146,END)

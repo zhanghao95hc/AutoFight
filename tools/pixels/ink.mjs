@@ -27,9 +27,9 @@ const round=Math.round;
 export class Page{
  constructor(w,h){this.w=w;this.h=h;this.data=new Int32Array(w*h).fill(-1);this.reset()}
  reset(x=0,y=0){this.x=x;this.y=y;this.a=1;this.b=0;this.c=0;this.d=1}
- save(file){
+ save(file,opacity=null){
   const {w,h,data}=this,buf=Buffer.alloc((w*4+1)*h);
-  for(let i=0;i<data.length;i++)if(data[i]!==-1)buf.writeUInt32BE(((data[i]<<8)|255)>>>0,1+Math.floor(i/w)+i*4);
+  for(let i=0;i<data.length;i++)if(data[i]!==-1)buf.writeUInt32BE(((data[i]<<8)|(opacity?opacity[i]:255))>>>0,1+Math.floor(i/w)+i*4);
   writeFileSync(file,Buffer.concat([Buffer.from([137,80,78,71,13,10,26,10]),chunk('IHDR',Buffer.concat([word(w),word(h),Buffer.from([8,6,0,0,0])])),chunk('IDAT',deflateSync(buf,{level:9})),chunk('IEND',Buffer.alloc(0))]));
  }
  point(x,y){return [round(this.x+x*this.a+y*this.c),round(this.y+x*this.b+y*this.d)]}

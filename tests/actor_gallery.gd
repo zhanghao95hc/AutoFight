@@ -11,8 +11,9 @@ func capture(label:String) -> void:
 func run() -> void:
 	var large:="large" in OS.get_cmdline_user_args()
 	DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path("user://tests"))
-	DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path("res://qa-output/actors"))
-	out="res://qa-output/actors/"+str(root.size.x)+("-large-" if large else "-")
+	var folder:="res://qa-output/casting/gallery/" if "casting" in OS.get_cmdline_user_args() else "res://qa-output/actors/"
+	DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path(folder))
+	out=folder+str(root.size.x)+("-large-" if large else "-")
 	g=Game.new()
 	g.auto_run=false
 	g.archive=Archive.new("user://tests/actors-%d-%d"%[OS.get_process_id(),Time.get_ticks_usec()])
@@ -40,6 +41,7 @@ func run() -> void:
 	verify(v.code=="U04" and v.figure.calm==large,"archer uses current preferences")
 	await frame(.30)
 	verify(v.figure.drawing==27,"bow fully drawn")
+	verify(v.effects.impacts==2 and v.effects.calm==large,"charge and wreath respect current preferences")
 	await capture("draw")
 	await press("actor:play")
 	var stamp:float=g.hud.actor_tick
@@ -51,12 +53,17 @@ func run() -> void:
 	await press("actor:play")
 	await frame(.1)
 	verify(is_equal_approx(g.hud.actor_tick,8.) and v.figure.frame_index==20,"half speed release")
+	verify(v.effects.impacts>=7,"three arrows, trails and wreath")
+	await frame(.46)
+	verify(v.effects.impacts>0,"impact in gallery")
+	await capture("volley")
 	await press("actor:speed")
 	for i in 6:
 		await press("actor:"+str(i))
 		await frame([.15,.12,.24,.3,.14,.41][i])
 		verify(g.hud.actor_motion==i and v.figure.visible,"action "+str(i))
 		if i==1:verify(v.figure.frame_index in [3,4,5,6],"moving")
+		if i not in [2,3]:verify(v.effects.impacts==0,"no residual effects after changing action")
 		if i==4:verify(v.figure.frame_index==13,"reaction")
 		if i==5:verify(v.figure.drawing==31,"ash")
 	await frame(.21)
@@ -65,6 +72,7 @@ func run() -> void:
 	verify(g.overlay=="atlas" and not g.hud.showing_action and g.atlas_index==3,"back to selection")
 	verify(v.figure.visible and v.figure.frame_index in [0,1,2] and v.model.death<0,"portrait restored")
 	verify(is_equal_approx(v.lens.size,v.framing),"portrait zoom restored "+str([v.lens.size,v.framing]))
+	verify(v.effects.impacts==0 and is_zero_approx(v.lens.position.x),"effect and camera reset")
 	for sample in [[0,1,"sword",.46],[0,7,"cannon",.4],[1,0,"branch",.52],[4,3,"raven",.36],[5,3,"dragon",.52]]:
 		await press("atlas_tab:"+str(sample[0]))
 		await press("atlas_id:"+str(sample[1]))

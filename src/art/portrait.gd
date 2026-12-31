@@ -3,6 +3,9 @@ extends SubViewport
 # The journal and the advancement comparison render the same miniature as the board.
 const Piece=preload("res://src/art/piece.gd")
 const Unit=preload("res://src/core/fighter.gd")
+const Cast=preload("res://src/art/cast_fx.gd")
+const FX=preload("res://src/art/board_fx.gd")
+var effects:FX
 var code:=""
 var figure: Piece
 var model: Unit
@@ -37,6 +40,7 @@ func _ready() -> void:
 func show_model(id: String) -> void:
 	render_target_update_mode=SubViewport.UPDATE_ALWAYS
 	if id==code:return
+	if effects:effects.reset()
 	if figure:figure.free()
 	code=id
 	var branch: String=id.right(1) if id.begins_with("U") and id.length()==4 else ""
@@ -58,6 +62,8 @@ func pose(dt: float) -> void:
 	if previewing:
 		previewing=false
 		lens.size=framing
+		lens.position.x=0.
+		if effects:effects.reset()
 		_clear_action()
 	time+=dt
 	figure.facing=0
@@ -75,10 +81,12 @@ func _clear_action() -> void:
 
 # Preview only. Feed a short, repeatable cue to the real piece. This unit
 # belongs to the portrait and has never been attached to the simulation.
-func preview(action:int,tick:float) -> void:
+func preview(action:int,tick:float,assist:=false) -> void:
 	_clear_action()
 	previewing=true
-	lens.size=framing*1.26
+	var attacking:=action in [2,3]
+	lens.position.x=.36 if attacking else 0.
+	lens.size=maxf(2.27,framing*1.49) if attacking else framing*1.26
 	match action:
 		1:
 			if not code.begins_with("B"):
@@ -95,3 +103,11 @@ func preview(action:int,tick:float) -> void:
 		4:figure.last_hit=2
 		5:model.death=3
 	figure.pose(model,tick,Vector3.RIGHT,0.,0.,true,false)
+	if attacking:
+		if not effects:
+			effects=FX.new()
+			add_child(effects)
+		effects.begin(lens.global_basis,assist,figure.calm)
+		Cast.demonstrate(effects,model,figure,action==3,tick)
+		effects.flush(null)
+	elif effects:effects.reset()

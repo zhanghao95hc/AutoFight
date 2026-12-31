@@ -1,4 +1,5 @@
 extends Node3D
+const Skill=preload("res://src/art/skills.gd")
 
 # A depth-tested instance per marked cell. A warning can supersede a preview or an
 # impact, never the other way round. Both batches are rebuilt from the displayed tick.
@@ -26,7 +27,8 @@ func _ready() -> void:
 	sprite.shader=preload("res://assets/field/impacts.gdshader")
 	sprite.set_shader_parameter("atlas",preload("res://src/art/field_kit.gd").sheet("sparks"))
 	sprite.set_shader_parameter("skills",preload("res://src/art/field_kit.gd").sheet("skills"))
-	sprite.set_shader_parameter("sheet_rows",Vector2(Spark.size(),preload("res://src/art/skills.gd").Art.size()))
+	sprite.set_shader_parameter("sheet_rows",Vector2(Spark.size(),Skill.ROWS))
+	sprite.set_shader_parameter("skill_frames",float(Skill.FRAMES))
 	sprites=_batch(QuadMesh.new(),sprite,DEPTHS)
 	var ring:=PlaneMesh.new()
 	ring.size=Vector2.ONE*1.18
@@ -100,8 +102,12 @@ func flush(table) -> void:
 	sprites.visible_instance_count=impacts
 
 func burst(id: int,p: Vector3,diameter: float,opacity: float,roll:=0.,phase:=0.,hostile:=false) -> void:
-	if opacity<=.01 or impacts>=DEPTHS:return
 	var basis:=camera_basis*Basis(Vector3.BACK,roll)*Basis.from_scale(Vector3.ONE*diameter)
+	place(id,p,basis,opacity,phase,hostile)
+
+func place(id:int,p:Vector3,basis:Basis,opacity:float,phase:float,hostile:bool,tint:=Color.WHITE) -> void:
+	if opacity<=.01 or impacts>=DEPTHS:return
 	sprites.set_instance_transform(impacts,Transform3D(basis,p))
-	sprites.set_instance_custom_data(impacts,Color(id,opacity*(.46 if calm else 1.),phase,(2. if assist else 1.) if hostile else 0.))
+	sprites.set_instance_color(impacts,tint.srgb_to_linear())
+	sprites.set_instance_custom_data(impacts,Color(id,minf(1.,opacity)*(.46 if calm else 1.),phase,(2. if assist else 1.) if hostile else 0.))
 	impacts+=1

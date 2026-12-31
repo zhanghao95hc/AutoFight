@@ -22,6 +22,14 @@ const FLIGHT=3.
 const SPAN=13.
 const BUSY=11.
 const BASE=26
+# The field atlas starts with the same rows as the journal badges. After
+# those come the five school circles, a tintable wake and a secondary hit.
+const CIRCLE=Art.ICICLE+1
+const TRAIL=CIRCLE+5
+const ACCENT=TRAIL+1
+const ROWS=ACCENT+1
+const FRAMES=12
+const CELL=96
 
 static func art(id:String,branch:="") -> int:
 	if id=="U02" and branch:return Art.CRUSH if branch=="A" else Art.TWINS
@@ -43,6 +51,15 @@ static func hue(id:String) -> Color:
 		Art.SNOW:return Color("#8ae7ff")
 		Art.SHADOW:return Color("#dcacff")
 	return Color("#ffda84")
+
+static func ink(row:int) -> Color:
+	match row:
+		Art.BLOOM,Art.STITCH,Art.PLUMES,Art.FEATHERS:return Color("#58ffc2")
+		Art.FROST,Art.LANCE,Art.ECHO,Art.TWINS,Art.BOLT,Art.ICICLE:return Color("#56daff")
+		Art.BONES,Art.HUSH:return Color("#c388ff")
+		Art.AMBUSH,Art.DIVE,Art.REAP:return Color("#ff64c5")
+		Art.MORTAR,Art.LANTERNS,Art.COMET,Art.PIT,Art.SMASH,Art.SHELL,Art.BREATH,Art.WINGS:return Color("#ff7025")
+	return Color("#ffc143")
 
 static func life(basic:bool,skill:String,crowded:bool) -> float:
 	if skill=="reflect":return 2.5

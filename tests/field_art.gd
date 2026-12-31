@@ -36,6 +36,13 @@ func inspect_fx(label: String) -> void:
 		verify(not tally.has(kind.SCORCH),"no residual scorch")
 	if label in ["fire136","fire141"]:
 		verify(tally.get(kind.SCORCH,0)==10 and not tally.has(kind.BREATH),"breath became a single impact row")
+	if label in ["fire136","fire141","fire151","expired","rewind"]:
+		var skill=preload("res://src/art/skills.gd")
+		var plumes:=0
+		for index in fx.impacts:
+			var channel:Color=fx.sprites.get_instance_custom_data(index)
+			if int(channel.r)==skill.BASE+skill.Art.BREATH:plumes+=1
+		verify(plumes==(1 if label in ["fire136","fire141"] else 0),"one dragon plume per resolved row "+label)
 	if label=="expired":verify(not tally.has(kind.SCORCH),"cleared after 16 ticks")
 	if label=="paused":
 		verify(tally.has(kind.POOL) and g.hud.crowded and g.hud.tag_count==34,"persistent pool under 34 actors")
@@ -97,6 +104,7 @@ func run() -> void:
 	var folder:="res://qa-output/field-art/"+("before" if baseline else "after")
 	if "px15" in args:folder="res://qa-output/px15/framesets"
 	if "px16" in args:folder="res://qa-output/px16/framesets"
+	if "casting" in args:folder="res://qa-output/casting/field"
 	DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path(folder))
 	DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path("user://tests"))
 	out=folder+"/"+str(root.size.x)+("-assist-" if "assist" in args else "-")

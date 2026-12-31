@@ -11,6 +11,7 @@ var keep_clear: Array[Rect2]=[]
 var callouts: Array=[]
 
 const Skill=preload("res://src/art/skills.gd")
+const Cast=preload("res://src/art/cast_fx.gd")
 const FX=preload("res://src/art/board_fx.gd")
 const Kit=preload("res://src/art/field_kit.gd")
 var crowded:=false
@@ -104,24 +105,20 @@ func _flight(u,fx:FX) -> void:
 	var place:Vector3=game.table.pieces[victim.id].position
 	var b:=place+Vector3.UP*(.56*Kit.ratio(victim))
 	var t:=clampf(1.-(u.due-game.sim_time)/3.,0.,1.)
-	var id:=FX.Spark.CRYSTAL
+	var id:=Cast.projectile(u.code)
 	var arc:=.08
 	var radius:=.5
-	match u.code:
-		"U03","U04","E02","E12":
-			id=FX.Spark.QUARREL
+	match id:
+		FX.Spark.QUARREL:
 			arc=.0
 			radius=.64
-		"U07","E05","E14","B03":
-			id=FX.Spark.EMBER
+		FX.Spark.EMBER:
 			arc=.36
 			radius=.56
-		"U08","S03","B01":
-			id=FX.Spark.BOMB
+		FX.Spark.BOMB:
 			arc=.71
 			radius=.59
-		"U06","E07":
-			id=FX.Spark.LEAF
+		FX.Spark.LEAF:
 			arc=.22
 	var loc:=a.lerp(b,t)+Vector3.UP*arc*4.*t*(1.-t)
 	var tangent:Vector3=b-a+Vector3.UP*arc*(4.-8.*t)
@@ -131,108 +128,54 @@ func _flight(u,fx:FX) -> void:
 # Only directed spells have a projectile. Ground marks such as the mortar
 # use the locked cell. Untargeted heals and self casts never invent a victim.
 func _casting(u,actor,fx:FX) -> void:
-	var now:float=game.sim_time
-	var t:=Skill.flight(u,now)
+	var t:=Skill.flight(u,game.sim_time)
+	Cast.channel(fx,actor,crowded)
 	if t>=0.:
-		var mark:Vector3
-		if u.code in ["U08","E05","E14"]:
-			if not Grid.inside(u.mark):return
-			mark=game.table.pos(u.mark)+Vector3.UP*.3
-		elif u.code=="E12":
-			if u.aim_line.is_empty():return
-			mark=game.table.pos(u.aim_line.back())+Vector3.UP*.32
-		else:
-			if not game.sim.alive(u.target) or u.target==u.id:return
-			mark=game.table.pieces[u.target].position+Vector3.UP*.42
-		var arc:=.85 if u.code=="U08" else .46 if u.code in ["U07","E05","E14"] else .18 if u.code=="U09" else .04
+		var shot:int=Skill.SHOTS[u.code]
 		var origin:Vector3=actor.launch_point()
-		var place:=origin.lerp(mark,t)+Vector3.UP*(4.*arc*t*(1.-t))
-		var tangent:=mark-origin+Vector3.UP*(arc*(4.-8.*t))
-		var angle:=atan2(tangent.dot(fx.camera_basis.y),tangent.dot(fx.camera_basis.x))
-		var row:int=Skill.SHOTS[u.code]
-		fx.burst(Skill.BASE+row,place+fx.camera_basis.z*.21,.82 if crowded else 1.,.89,angle,t,u.enemy)
-	elif actor.wind>=0. and (actor.wind>.14 or actor.charge>0.):
-		var power:float=actor.wind
-		var hand:Vector3=actor.launch_point()+fx.camera_basis.z*.13
-		var size:=.45 if crowded else .61
-		fx.burst(Skill.BASE+Skill.spark(u.code),hand,size,.52+power*.4,0.,power,u.enemy)
-	# The healer, caller and silence caster can finish without a hit event.
-	elif actor.release_age>=0. and actor.release_age<10. and u.code in ["U06","E06","E07","E09","E14"]:
-		var age:float=actor.release_age/10.
-		var where:Vector3=actor.position+fx.camera_basis.y*.18+fx.camera_basis.z*.22
-		fx.burst(Skill.BASE+Skill.art(u.code),where,.83 if crowded else 1.,.75*(1.-age*age),0.,age,u.enemy)
+		if u.code in ["U08","E05","E14"]:
+			if Grid.inside(u.mark):
+				Cast.shoot(fx,shot,origin,game.table.pos(u.mark)+Vector3.UP*.30,.85 if u.code=="U08" else .46,t,u.enemy,crowded)
+		elif u.code=="E12":
+			if not u.aim_line.is_empty():
+				Cast.shoot(fx,shot,origin,game.table.pos(u.aim_line.back())+Vector3.UP*.32,.04,t,u.enemy,crowded)
+		elif game.sim.alive(u.target) and u.target!=u.id:
+			var main:Vector3=game.table.pieces[u.target].position+Vector3.UP*.42
+			var arc:=.46 if u.code=="U07" else .18 if u.code=="U09" else .04
+			Cast.shoot(fx,shot,origin,main,arc,t,u.enemy,crowded)
+			if u.code=="U04":
+				# Match the simulation's stable target order. Eligibility can
+				# change in flight; only actual hit records create impacts.
+				var left:=2
+				var reach:int=game.sim._skill_range(u) if game.sim.has_method("_skill_range") else u.reach
+				for other in game.sim.targets(u):
+					if other.id==u.target or not game.sim.grid.in_range(u.pos,other.pos,reach):continue
+					Cast.shoot(fx,shot,origin,game.table.pieces[other.id].position+Vector3.UP*.42,.12,t,u.enemy,crowded,true)
+					left-=1
+					if not left:break
+	# Untargeted support actions can finish without a damage event.
+	elif actor.release_age>=0. and u.code in ["U06","E06","E07","E09","E14"]:
+		var phase:float=actor.release_age/(Skill.BUSY if crowded else Skill.SPAN)
+		var at:Vector3=actor.position
+		if u.code=="E14":
+			if not Grid.inside(u.mark):return
+			at=game.table.pos(u.mark)
+		Cast.impact(fx,Skill.art(u.code),actor.position,at,phase,u.enemy,crowded)
 
 func _technique(e:Dictionary,fx:FX,world:Vector3,phase:float,source,art:int,echo:bool) -> void:
-	# Keep the centre of the miniature readable. The main arc is on the
-	# incoming side. Additional victims of a large attack get less coverage.
-	var delta:Vector3=world-game.table.pos(e.from) if source else Vector3.RIGHT
-	var axis:=Vector2(delta.dot(fx.camera_basis.x),delta.dot(fx.camera_basis.y)).normalized()
-	if axis==Vector2.ZERO:axis=Vector2.RIGHT
-	var direction:=fx.camera_basis.x*axis.x+fx.camera_basis.y*axis.y
-	var scale_size:=.81 if crowded else 1.01
-	var at:=world+fx.camera_basis.y*.30+fx.camera_basis.z*.4
-	var roll:=0.
-	match art:
-		Skill.Art.CLEAVE,Skill.Art.REAP,Skill.Art.TWINS,Skill.Art.AMBUSH,Skill.Art.DIVE:
-			roll=axis.angle()
-			at-=direction*.26
-			scale_size*=1.22
-		Skill.Art.LANCE,Skill.Art.ECHO,Skill.Art.PLUMES:
-			roll=axis.angle()
-			at+=direction*(.45*phase-.24)
-			scale_size*=1.11
-		Skill.Art.SMASH,Skill.Art.CRUSH,Skill.Art.MORTAR:
-			at-=fx.camera_basis.y*.19
-			scale_size*=1.22
-		Skill.Art.FROST,Skill.Art.RESONANCE:
-			scale_size*=1.18
-		_:
-			at-=direction*.16
-	# With one rank between fighters the near nameplate sits exactly
-	# over the far plinth. Move the blade to the exposed shoulder.
-	if axis.y>.79 and delta.length()<1.36:
-		at+=fx.camera_basis.x*(.34 if axis.x>=0. else -.34)+fx.camera_basis.y*.21
-	var grow:=.82+.23*smoothstep(0.,.45,phase)
-	var strength:float=(.71 if crowded else .78)*(1.-smoothstep(.38,1.,phase))
-	if echo:
-		scale_size*=.68
-		strength*=.69
-		at-=fx.camera_basis.y*.09
-	fx.burst(Skill.BASE+art,at,scale_size*grow,strength,roll,phase,source.enemy if source else true)
+	var origin:Vector3=game.table.pos(e.from) if source else world
+	if not echo and e.skill in ["U08","E05"] and source and Grid.inside(source.mark):
+		world=game.table.pos(source.mark)
+	if not echo and e.skill in ["E13","E15","wing"]:world=origin
+	Cast.impact(fx,art,origin,world,phase,source.enemy if source else true,crowded,echo)
 
 func _signature(e:Dictionary,code:String,branch:="") -> int:
-	if e.skill=="reflect":return FX.Spark.THORNS
-	if e.skill=="wing":return FX.Spark.WINGS
-	if e.skill=="thaw" or e.skill=="shatter":return FX.Spark.ICE
-	if e.skill=="U11":return FX.Spark.BONE
-	if e.skill in ["attack","follow",code,"stab","west","execute","reap"]:
-		match code:
-			"U03","U04":
-				if branch=="B":return FX.Spark.VOLLEY
-			"U02":
-				if branch=="B":return FX.Spark.DOUBLE
-				if branch=="A":return FX.Spark.SWEEP
-			"U06","S01","E07":return FX.Spark.ANTLERS
-			"U10","B02","B02E":return FX.Spark.CHIME
-			"U12","S04":return FX.Spark.CRESCENT
-			"E10","E04","E13":return FX.Spark.CLAW
-			"U07","E05","E14","B03":return FX.Spark.FLAME
-			"E01","S02":return FX.Spark.HIT
 	match e.skill:
-		"U02":return FX.Spark.ARC
-		"U03","U04","E02","E12","ricochet","extra":return FX.Spark.PIERCE
-		"U05","stab":return FX.Spark.DOUBLE
-		"U09":return FX.Spark.SHARD
-		"E15","smash":return FX.Spark.THUMP
-		"U07","E05","barrel","U08","S03","flare","alchemy":return FX.Spark.FLARE
-		"attack","follow":
-			match code:
-				"U01","E03","E11","E15","B01":return FX.Spark.THUMP
-				"U02":return FX.Spark.ARC
-				"U05":return FX.Spark.DOUBLE
-				"U03","U04","E02","E12":return FX.Spark.PIERCE
-				"U08","S03":return FX.Spark.FLARE
-				"U09":return FX.Spark.SHARD
+		"reflect":return FX.Spark.THORNS
+		"thaw","shatter":return FX.Spark.ICE
+		"attack","follow","execute","reap":return Cast.basic(code,branch)
+		"ricochet","extra":return FX.Spark.PIERCE
+		"barrel","S03","flare","alchemy":return FX.Spark.FLARE
 	return FX.Spark.RUNE
 
 func _impact(e:Dictionary,fx:FX,world:Vector3,t:float,basic:bool,echo:=false) -> void:
@@ -243,11 +186,10 @@ func _impact(e:Dictionary,fx:FX,world:Vector3,t:float,basic:bool,echo:=false) ->
 		return
 	var kind:=_signature(e,source.code if source else "",source.branch if source else "")
 	var d:Vector3=world-game.table.pos(e.from) if source else Vector3.RIGHT
-	var axis:=Vector2(d.dot(fx.camera_basis.x),d.dot(fx.camera_basis.y)).normalized()
-	if axis==Vector2.ZERO:axis=Vector2.RIGHT
+	var axis:=Cast.axis(fx,d)
 	var direction:=fx.camera_basis.x*axis.x+fx.camera_basis.y*axis.y
 	var roll:=axis.angle()
-	var diameter:=.57 if basic else .93
+	var diameter:=.75 if basic else .88
 	var anchor:=world+Vector3.UP*.55-direction*.245+fx.camera_basis.z*.38
 	match kind:
 		FX.Spark.ARC,FX.Spark.CRESCENT:
@@ -268,8 +210,8 @@ func _impact(e:Dictionary,fx:FX,world:Vector3,t:float,basic:bool,echo:=false) ->
 			roll=t*.45
 			diameter*=1.20
 	if axis.y>.79 and d.length()<1.36:
-		anchor+=fx.camera_basis.x*(.32 if axis.x>=0. else -.32)+fx.camera_basis.y*.18
-	var fade:float=(.64 if basic else .86)*(1.-t*t)
+		anchor+=fx.camera_basis.x*(.37 if axis.x>=0. else -.37)+fx.camera_basis.y*.12
+	var fade:float=.89*(1.-t*t)
 	if kind==FX.Spark.THORNS:
 		fade*=.61
 		diameter=.42
@@ -379,7 +321,7 @@ func role_icon(code: String,p: Vector2,r: float,c: Color) -> void:
 	var size:=Vector2.ONE*roundf(2*r)
 	draw_texture_rect_region(Pixels.sheet("seals"),Rect2((p-size*.5).round(),size),Rect2(15*role,0,15,15),c)
 
-func crest(code: String,p: Vector2,r: float,enemy: bool,highlight:=false) -> void:
+func crest(code: String,p: Vector2,r: float,enemy: bool,highlight:=false,spell:="",branch:="") -> void:
 	var color:=_team_ink(enemy)
 	var dark:=Color("#06131c")
 	var inner:=Color("#381f1d") if enemy else Color("#0e303b")
@@ -391,7 +333,8 @@ func crest(code: String,p: Vector2,r: float,enemy: bool,highlight:=false) -> voi
 		draw_circle(p,r+1,dark,true,-1,true)
 		draw_circle(p,r,color,true,-1,true)
 		draw_circle(p,.82*r,inner,true,-1,true)
-	role_icon(code,p,.58*r,GOLD if highlight else PAPER)
+	if spell:skill_icon(spell,branch,p,.85*r,false)
+	else:role_icon(code,p,.58*r,GOLD if highlight else PAPER)
 
 # Consistent marks for the roster, the shop and the live action feed.
 func skill_icon(code:String,branch:String,p:Vector2,r:float,framed:=true) -> void:
@@ -406,8 +349,9 @@ func skill_icon(code:String,branch:String,p:Vector2,r:float,framed:=true) -> voi
 	if row<0:
 		role_icon(code,p,r*.69,hue)
 		return
-	var half:=roundf(r*(1.02 if framed else 1.2))
-	draw_texture_rect_region(Pixels.sheet("skills"),Rect2((p-Vector2.ONE*half).round(),Vector2.ONE*half*2.),Rect2(256,64*row,64,64))
+	var half:=roundf(r*(1.06 if framed else 1.22))
+	var source:=Rect2(4*Skill.CELL,Skill.CELL*row,Skill.CELL,Skill.CELL)
+	draw_texture_rect_region(Pixels.sheet("skills"),Rect2((p-Vector2.ONE*half).round(),Vector2.ONE*half*2.),source)
 
 func framed_unit(id:String,branch:String,point:Vector2,enemy:bool,elite:bool) -> void:
 	var color:=_team_ink(enemy)
@@ -462,6 +406,8 @@ func _tags() -> void:
 			continue
 		var hp_color:=_team_ink(u.enemy)
 		var charging:bool=actor.wind>=0. and not ready and not u.derived
+		var released:bool=actor.release_age>=0. and actor.release_age<7. and not ready and not u.derived
+		var spell:=""
 		var name_on: bool=game.show_all or chosen or is_boss or (ready or (game.clock.paused and not crowded)) and not u.derived
 		var status := ""
 		if u.frost>b.tick:
@@ -472,8 +418,9 @@ func _tags() -> void:
 			status="眩晕"
 		elif u.silenced>b.tick:
 			status="沉默"
-		elif charging:
-			status=Roster.STATS[u.code][8]
+		elif charging or released:
+			spell="wing" if u.code=="B03" and released and actor.swing_type=="wing" else u.code
+			status="翼击" if spell=="wing" else Roster.STATS[u.code][8]
 		elif u.burns and not u.act.begins_with("U"):
 			status="燃烧"
 		elif u.hidden:
@@ -510,28 +457,28 @@ func _tags() -> void:
 		var bar_y:=y-12. if named else roundf(r.get_center().y)-4.
 		var back:=Rect2(center.x,r.position.y,length+icon_space*.5+3,h) if named else Rect2(center.x,bar_y-2,length+icon_space*.5+3,13)
 		draw_rect(back,dark)
-		if charging:
-			# Gold shoulders and the moving pip still stand out with
-			# damage numbers disabled or the alternate team palette.
+		var hue:=Skill.hue(u.code) if spell else GOLD
+		if spell:
+			# Carry the cast title across contact, inside the existing nameplate.
 			var top:=back.position.y
-			rect(left-2,top+1,length+4,bar_y-top-2,Color("#442939" if u.enemy else "#2a2743"))
-			rule(back.position.x,top,back.size.x,GOLD)
-			rect(back.end.x-3,top,3,6,GOLD)
+			rect(left-2,top+1,length+4,bar_y-top-2,Color(hue,.22 if released else .14))
+			rule(back.position.x,top,back.size.x,hue)
+			rect(back.end.x-3,top,3,6,hue)
 		if chosen:
 			rim(back,GOLD,1.6)
-		elif status:
+		elif status and not spell:
 			rule(back.position.x,back.position.y,back.size.x,GOLD)
-		if named:tx(label,left,bar_y-4,15,GOLD if status else PAPER,length,MID,1)
+		if named:tx(label,left,bar_y-4,15,hue if status else PAPER,length,MID,1)
 		rect(left,bar_y,length,6,Color("#47505c"))
 		rect(left,bar_y,maxf(1.,length*u.hp/u.max_hp),6,hp_color)
-		if charging:
+		if charging and spell:
 			var value:=roundf(clampf(actor.wind,0.,1.)*length)
 			rect(left,bar_y+7,length,3,Color("#4a3940"))
-			rect(left,bar_y+7,value,3,GOLD)
+			rect(left,bar_y+7,value,3,hue)
 			rect(left+value-1,bar_y+6,2,5,PAPER)
 		elif u.cap:rect(left,bar_y+7,length*u.mp/u.cap,2,SKY)
 		if u.shield()>0:rect(left,bar_y,minf(1,float(u.shield())/u.max_hp)*length,2,PAPER)
-		crest(u.code,center,radius,u.enemy,is_boss or u.elite)
+		crest(u.code,center,radius,u.enemy,is_boss or u.elite,spell,u.branch)
 		if not u.enemy and not u.derived:
 			for j in u.star:
 				var x: float=center.x+(float(j)-.5*(u.star-1))*7
@@ -615,10 +562,11 @@ func _effects() -> void:
 		elif kind=="shield":
 			if e.skill in ["U01","E03"] or e.src and b.unit(e.src).code=="B02E":
 				var f:float=age/(Skill.BUSY if crowded else Skill.SPAN)
-				if f<1.:fx.burst(Skill.BASE+Skill.Art.AEGIS,world+fx.camera_basis.y*.29+fx.camera_basis.z*.32,1.05 if crowded else 1.23,.78*(1.-f*f),0.,f,b.unit(e.src).enemy)
+				Cast.impact(fx,Skill.Art.AEGIS,world,world,f,b.unit(e.src).enemy,crowded,e.skill=="U01" and e.dst!=e.src)
 			else:fx.burst(FX.Spark.WARD,world+Vector3.UP*.31,1.35,.51*fade,0.,1.-fade)
 		elif kind=="heal":
-			fx.burst(FX.Spark.HEAL,world+Vector3.UP*(.51+age*.032),1.03,.71*fade,0.,1.-fade)
+			var bloom:bool=e.dst==e.src and b.unit(e.src).code=="U06"
+			fx.burst(FX.Spark.HEAL,world+Vector3.UP*(.34+age*.032),.82 if bloom else 1.03,(.38 if bloom else .71)*fade,0.,1.-fade)
 			if show_numbers and "+" in e.msg:
 				_float_text("+"+e.msg.get_slice("+",1),anchor-Vector2(0,74+age*2),17,Color("#9bffbe",fade))
 		elif kind=="hit":

@@ -60,6 +60,7 @@ func run() -> void:
 	var args:=OS.get_cmdline_user_args()
 	var movie:="movie" in args
 	var out:="res://qa-output/actors/after/frames/"
+	if "casting" in args:out="res://qa-output/casting/closeups/"
 	DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path(out))
 	root.add_child(stage)
 	for i in 6:

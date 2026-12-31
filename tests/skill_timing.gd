@@ -83,21 +83,31 @@ func run() -> void:
 			timeline(v,id)
 			actors+=1
 	var image:=Kit.sheet("skills").get_image()
-	check(image.get_size()==Vector2i(640,64*Skill.Art.size()),"sheet extent")
+	var basic:=Kit.sheet("sparks").get_image()
+	check(image.get_size()==Vector2i(Skill.CELL*Skill.FRAMES,Skill.CELL*Skill.ROWS),"spell sheet")
+	check(basic.get_size()==Vector2i(64*6,64*Effects.Spark.size()),"basic sheet")
 	check(Effects.Spark.size()==Skill.BASE,"neither overlap nor holes between sheets")
 	var masks:={}
-	for row in Skill.Art.size():
-		for i in 10:
-			var frame:=image.get_region(Rect2i(i*64,row*64,64,64))
+	for row in Skill.ROWS+Skill.BASE:
+		var spell:=row<Skill.ROWS
+		var source:=image if spell else basic
+		var y0:=row if spell else row-Skill.ROWS
+		var cell:=Skill.CELL if spell else 64
+		var poses:={}
+		for i in (Skill.FRAMES if spell else 6):
+			var frame:=source.get_region(Rect2i(i*cell,y0*cell,cell,cell))
 			var bounds:=frame.get_used_rect()
 			check(bounds.has_area(),"missing art "+str([i,row]))
-			if i==4:
+			check(Rect2i(1,1,cell-2,cell-2).encloses(bounds),"cell gutter "+str([i,row]))
+			poses[hash(frame.get_data())]=true
+			if spell and i==4:
 				var shape:=PackedByteArray()
-				for y in 64:
-					for x in 64:shape.append(int(frame.get_pixel(x,y).a>.5))
+				for y in cell:
+					for x in cell:shape.append(int(frame.get_pixel(x,y).a>.5))
 				var key:=hash(shape)
 				check(key not in masks,"reused silhouette "+str(row))
 				masks[key]=row
+		check(poses.size()>=(10 if spell else 5),"missing animation "+str(row))
 	check(Skill.life(true,"attack",false)==4. and Skill.life(true,"attack",true)==3.5 and Skill.life(true,"reflect",false)==2.5,"normal and reaction length")
 	check(Skill.life(false,"U09",false)==13. and Skill.life(false,"U09",true)==11.,"primary length")
 	var stream:=[{"tick":6,"key":"hit","amount":20,"skill":"U04","src":3,"parent":2}]

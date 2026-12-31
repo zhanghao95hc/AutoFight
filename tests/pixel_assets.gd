@@ -118,7 +118,8 @@ func run() -> void:
 	sprites("seals",15,9,1,9)
 	sprites("tiles",32,3,3,9)
 	sprites("scenery",64,4,20,0)
-	sprites("sparks",48,6,FX.Spark.size(),0)
+	sprites("sparks",64,6,FX.Spark.size(),0)
+	sprites("skills",Skill.CELL,Skill.FRAMES,Skill.ROWS,0)
 	var actors:=Kit.sheet("company").get_image()
 	var size:=Book.CELL
 	expect(actors.get_size()==size*Vector2i(Book.COLUMNS,Book.ROWS),"company layout")

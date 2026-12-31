@@ -1244,10 +1244,21 @@ func _boss_impacts(b) -> void:
 	if not h.dragon or age<0 or age>=16:return
 	var fade:=1.-age/16.
 	for row in h.scorch_rows:
+		# One continuous front along the row the dragon actually scorched.
+		# The existing warning and collision timing stay on the grid.
+		if age<Skill.BUSY:
+			var t:=age/Skill.BUSY
+			var start:Vector3=game.table.pos(Vector2i(0,row))
+			var finish:Vector3=game.table.pos(Vector2i(9,row))
+			var at:=start.lerp(finish,.16+.68*smoothstep(.0,.94,t))
+			var axis:=fx.camera_basis
+			var roll:=Cast.axis(fx,finish-start).angle()
+			var shape:=axis*Basis(Vector3.BACK,roll)*Basis.from_scale(Vector3(5.8,1.86,1.))
+			fx.place(Skill.BASE+Skill.Art.BREATH,at+axis.y*.24+axis.z*.37,shape,.88*fade,t,true)
 		for x in 10:
 			var q:=Vector2i(x,row)
 			fx.cell(q,FX.Ground.SCORCH,Color("#ff5524"),fade,fade)
 			if low_flash or age>=11:continue
 			var size: float=(.76+.18*sin(x*34.+row*8.))*(1.-age/17.)
 			var origin: Vector3=game.table.pos(q)+Vector3.UP*(size*.34+age*.014)
-			fx.burst(FX.Spark.FLAME,origin,size,.66*fade,.15*sin(x*3.+age*.2))
+			fx.burst(FX.Spark.FLAME,origin,size,.66*fade,.15*sin(x*3.+age*.2),age/11.,true)
