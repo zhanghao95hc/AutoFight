@@ -12,11 +12,6 @@ func masks(label: String) -> void:
 	cam.environment.background_mode=Environment.BG_COLOR
 	cam.environment.background_color=Color.BLACK
 	cam.cull_mask=8
-	var flat:=StandardMaterial3D.new()
-	flat.shading_mode=BaseMaterial3D.SHADING_MODE_UNSHADED
-	flat.albedo_color=Color.RED
-	var base:StandardMaterial3D=flat.duplicate()
-	base.albedo_color=Color.GREEN
 	var old:=[]
 	g.hud.hide()
 	for u in g.sim.units:
@@ -26,14 +21,14 @@ func masks(label: String) -> void:
 		var parts:=actor.find_children("*","GeometryInstance3D",true,false)
 		for node in parts:
 			old.append([node,node.material_override,node.layers])
-			node.material_override=base if node==actor.get_child(0) else flat
+			node.set_instance_shader_parameter("silhouette",1.)
 			node.layers=8
 		await RenderingServer.frame_post_draw
 		var capture:=root.get_texture().get_image()
 		verify(capture.save_png(dir+"%02d-%s.png"%[u.id,u.code])==OK,"mask")
 		for node in parts:node.layers=1
 	for item in old:
-		item[0].material_override=item[1]
+		item[0].set_instance_shader_parameter("silhouette",0.)
 		item[0].layers=item[2]
 	cam.environment=old_env
 	cam.cull_mask=old_mask
@@ -64,7 +59,7 @@ func sample_view(label: String) -> void:
 	if "mask" in opt:await masks(label)
 
 func run() -> void:
-	var dir:="res://qa-output/field-v14/"
+	var dir:="res://qa-output/px15/"
 	DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path(dir))
 	DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path("user://tests"))
 	out=dir+str(root.size.x)+("-assist-" if "assist" in opt else "-")

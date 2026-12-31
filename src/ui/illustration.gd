@@ -61,17 +61,14 @@ func update_recruits(ids: Array) -> void:
 		recruits[code]=view
 
 func miniature(id: String,p: Vector2,r: float,c: Color) -> void:
-	draw_circle(p,r,Color("#091820"),true,-1,true)
-	draw_circle(p,r-3,Color(c,.1),true,-1,true)
-	draw_arc(p,r,-PI*.36,PI*1.36,48,Color(c,.67),1.4,true)
-	diamond(p.x,p.y-r,3,c)
+	cartouche(p,r,c)
 	if recruits.has(id):
-		var half:=Vector2.ONE*r*1.26
+		var half:=Vector2.ONE*r*1.22
 		draw_texture_rect(recruits[id].get_texture(),Rect2(p-half,half*2),false)
 
-func cartouche(p: Vector2,r: float,c: Color) -> void:
-	draw_circle(p,r,Color("#112431"),true,-1,true)
-	for j in 4:
-		draw_arc(p,r,j*PI/2+.12,(j+1)*PI/2-.12,12,c,1.6,true)
-		var d:=p+Vector2.RIGHT.rotated(j*PI/2)*r
-		diamond(d.x,d.y,r*.09,c)
+func cartouche(p:Vector2,r:float,c:Color) -> void:
+	var frame:=Rect2(p-Vector2.ONE*r,Vector2.ONE*2*r)
+	chip(frame,Color(c,.73))
+	chip(frame.grow(-2),DEEP)
+	chip(frame.grow(-4),NIGHT)
+	rect(p.x-r*.4,p.y+r-3,r*.8,2,c)

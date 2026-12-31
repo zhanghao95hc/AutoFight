@@ -1,25 +1,39 @@
-# 《余烬远征》战场素材清单
+# 《余烬远征》战场美术
 
-2026-12-30 · GDD v1.4 正式战场雕模与动作 · 对应 [GDD §16](../../GDD.md#s16)
+2026-12-31 · [GDD v1.5 §16](../../GDD.md#s16) · 02 战棋像素
 
-本轮采用涂装微缩兵、磨砂地砖与金属镶边。棋子靠帽盔、武器、披肩和底座识别。地块用纹理和嵌线区分材质，透视下仍可见整格边界。强光留给短促命中，范围持续时间由地面的符号和界面读条表达。
+棋盘保留高度与正交相机。格心和命中判定来自模拟。角色、地表、景物、战斗特效、物品与职业徽记有项目内的原稿或绘制代码，以及游戏直接使用的像素图集。运行游戏无需 Node.js。未使用外部游戏的角色、截图、贴图或动作数据。
 
-| 源文件 | 创作与来源 | 工程内使用 | 运行时资源 |
-|---|---|---|---|
-| [雕模](../../tools/sculpt_miniatures.gd)、[武器](../../tools/armoury.gd)、[造型与涂装](../../tools/enamel_shapes.gd) | 为本项目原创的截面、护板、头饰、披肩、兵器、兽形与机械组件。网格保留法线与顶点色 | 35 个主体、24 组进阶配件、51 组主副手和 21 个底座及其他部件。共 182 个网格、93,486 个三角面 | [sculpts.res](sculpts.res) 为压缩 Godot MeshLibrary。由 [field_kit.gd](../../src/art/field_kit.gd) 挂接到 [piece.gd](../../src/art/piece.gd) 的动作节点，肖像与棋盘共用 |
-| [地表图集](ground.png) | 沿用前一轮由 OpenAI 图像生成工具为本项目制作的 PNG | 1536 × 1024，三列两行。按行排列草坡、泥路、冷石、旧铁、玄武岩、木板 | [pigments.gd](../../src/art/pigments.gd) 依地图、路径和格子类型分配材质。[terrain.gdshader](terrain.gdshader) 镜像取样并给地砖留缝 |
-| [命中图集](impacts.png) | 沿用前一轮由 OpenAI 图像生成工具为本项目制作的 PNG | 1536 × 1024，三列两行。按行排列撞击、斩弧、冰晶、火苗、治疗、护盾。黑底适配加法混合 | [board_fx.gd](../../src/art/board_fx.gd) 复用实例批次。[impacts.gdshader](impacts.gdshader) 保留治疗与护盾取样，新增原创七类命中、五类飞行体及反伤碎屑。编号与 Spark 一致 |
-| [涂装](enamel.gdshader)、[轮廓](edge.gdshader)、[远景](scenery.gdshader) | Codex 为本项目编写 Godot 空间着色器 | 棋子盔甲的边缘亮面与深色外沿，压低棋盘外树木、塔楼和炉壁的亮度 | Godot 4.7.1 直接加载源码 |
-| [预警](warnings.gdshader)、[选中环](selection.gdshader)、[职业图形](../../src/ui/battlefield.gd) | Codex 为本项目设计程序化纹样和矢量路径 | 预警、瞬时波纹和选中环按深度绘制。九类小图形覆盖六种团员职业、火炮、首领及衍生单位 | 材质读取地格类型、相邻关系、方向和强度。招募、血条、详情直接绘制同一套路径 |
+## 资源与运行时
 
-两张 PNG 为项目保留的原始图像。源码直接启动时读取 PNG 并生成多级纹理，导入设置也开启了 mipmaps。未导入第三方角色、商用素材包或外部游戏贴图。本轮重制的武器与躯干独立挂接，[棋子骨架](../../src/art/piece.gd)与[出手动作](../../src/art/attack_pose.gd)按模拟时间控制双手、腿、颈颌、翼、钟摆、炮管等部件。图集来源记录用于发行核对，尚未进行平台合规或法律审核。
+| 图集 | 原始绘制文件 | 规格与读取 |
+|---|---|---|
+| [棋子](../pixels/company.png) | [原画](../../tools/pixels/masters)、[轮廓提取](../../tools/pixels/atlas.mjs)、[动作编排](../../tools/pixels/choreo.mjs) | 4080×3952，34 列、38 行，单格 120×104。35 个主体、24 个分支、破甲石像各有 21 个帧位，跨行排列。脚底坐标 (59,92)，武器端点逐帧登记在 [folio.gd](../../src/art/folio.gd) |
+| [命中与飞行](../pixels/sparks.png) | [effects.mjs](../../tools/pixels/effects.mjs) | 26 行，每行 6 帧，每格 48×48。行号匹配 [BoardFX.Spark](../../src/art/board_fx.gd)，同一批次独立选择变换、帧、敌我提示和透明度 |
+| [地表](../pixels/tiles.png) | [country.mjs](../../tools/pixels/country.mjs) | 32×32 地块，草地、泥路、石板、铆接铁板、玄武岩、桥板和草丛。额外保留墙顶与水面的试样。游戏中水波、墙顶、高地与符阵有单独的立体结构 |
+| [地区景物](../pixels/scenery.png) | 同上 | 20 行，每行 4 个 64×64 单元。树木、旗帜、岩石、油桶、火盆、风车、钟楼、炉膛、砌墙、花草、税牌、风箱、雾带和熔岩。动态景物按 5 Hz 取帧，静态景物重复原画，低细节可停帧 |
+| [物品与通用图标](../pixels/icons.png) | [icons.mjs](../../tools/pixels/icons.mjs) | 单格 32×32，依次为 I01～I20、R01～R25 和九个界面符号。装备、遗物按编号取图，无关商店抽取顺序 |
+| [职业徽记](../pixels/seals.png) | 同上 | 15×15 单色形状，按 [roles.gd](../../src/art/roles.gd) 取样后独立着色。炮匠继续显示斗士职业 |
 
-## 重建模型
+## 角色原画与动作
 
-在项目根目录运行以下命令会重新生成 `assets/field/sculpts.res`。正常游玩直接加载现有资源。
+[选型图](../../tools/pixels/masters/reference.png) 由本项目先前的美术选型保留。构建时仅读取第二排盾卫、林哨、炮匠、霜巫、猎刃的中立姿态。其余中立姿态与全部蓄力、出手原画分为 t1～t5 五组，依次以空后缀、wind、cut 标识。15 张新图按本项目既有职业和第二排样板使用 OpenAI ImageGen 制作。每组 12 个角色或特殊形态，五名样板的中立姿态优先使用选型图。原图保持完整，原画目录通过 .gdignore 排除导入。运行时不需要原图或在线服务。
+
+构建器按透明轮廓归属保留越界的长弓、龙翼和浮晶，按脚底、躯干和装备校准三套主要姿势，配合肩膝、披风、脚步、反冲和碎散编成 21 个帧位。各角色在不同阶段可复用相同姿态。蓄力和出手从独立的姿势原画取样。巨龙翼击去掉口前火焰，石像破甲换整套帧，双钟停摆各有暗帧。
+
+[像素笔刷与 PNG 编码](../../tools/pixels/ink.mjs) 使用整数坐标、分区色阶和透明背景。图集在 [field_kit.gd](../../src/art/field_kit.gd) 共用缓存。新检出直接解码源 PNG，导入资源可经 Godot 加载。主角使用 [不透明裁切](sprite.gdshader) 与[阵营底座](token.gdshader)。[动作](../../src/art/attack_pose.gd) 从模拟时间与已有事件静态求值，暂停、倒带和跳转均不另开动画计时器。底座、身体和弹道一起翻转或转向。受击闪光保护暗边。景物由 [backdrop.gd](../../src/art/backdrop.gd) 按四边分批，关卡的逻辑格和障碍不依赖它。
+
+地面 [预警](warnings.gdshader) 与 [选中](selection.gdshader) 直接按格内像素坐标计算。保留连片合并、边界符号、方向、危险优先级和深度。过场与场景插画见 [插画来源](../art/README.md)。
+
+## 重建
+
+在项目根目录使用 Node.js 22.2 或更高版本与 PATH 中的 ffmpeg 重建。Node.js 使用内置 zlib.crc32，实测版本为 24.16.0。ffmpeg 只负责将原始 PNG 解码为 RGBA。
 
 ```powershell
-& 'E:\Godot_v471\Godot_v4.7.1-stable_win64_console.exe' --headless --path . --script res://tools/sculpt_miniatures.gd
+node tools/pixels/build.mjs
+& 'E:\Godot_v471\Godot_v4.7.1-stable_win64_console.exe' --headless --path . --script res://tests/pixel_assets.gd
 ```
 
-改动时保留网格键名及图集排列。重建后运行[造型与动作核对](../../tests/field_motion.gd)、[特效核对](../../tests/field_signals.gd)和[图鉴](../../tests/p6_catalog.gd)。调整标记顺序时同步检查 [BoardFX.Ground](../../src/art/board_fx.gd)、[预警着色器](warnings.gdshader) 和 [分层回归](../../tests/field_art.gd)。玩法中的职业仍由团员数据决定，例如炮匠使用炮筒模型和斗士标记。
+版本管理需保留原画、六张输出 PNG、对应导入说明、绘制代码与生成的索引。生成器在棋子触及单元边界时中止。变更图集布局时须同步检查取样器、帧号和索引。实机复现见 [验证报告](../../tests/战棋像素重制.md)。
+
+旧版的 sculpts.res、ground.png、impacts.png 与雕模工具作为 v1.4 历史素材保留。v1.5 的角色与地面、命中特效均已改用本页图集。

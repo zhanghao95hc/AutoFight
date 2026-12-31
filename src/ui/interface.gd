@@ -229,7 +229,7 @@ func _footer() -> void:
 func _prompts() -> void:
 	var b=game.sim
 	if game.checkpoint:
-		rect(32,111,371,235,Color("#0a1a22f6"))
+		rect(32,111,371,235,Color("#0e1224f6"))
 		rim(Rect2(32,111,371,235),GOLD)
 		tx("第三秒  ·  3.40 秒定格",54,151,21,GOLD,-1,HORIZONTAL_ALIGNMENT_LEFT,1)
 		for i in 2:
@@ -274,7 +274,7 @@ func _prompts() -> void:
 		var c: String=Grid.NAMES[b.grid.at(p)]
 		var tip: String={"hill":"远程普攻 +1","river":"步行耗时翻倍","meadow":"开场隐蔽","bridge":"正常通行"}.get(b.grid.at(p),"")
 		var w:=256 if tip else 122
-		rect(22,755,w,40,Color("#08181eee"))
+		rect(22,755,w,40,Color("#12162bee"))
 		tx(Grid.label(p)+"   "+c+"  "+tip,38,781,16,PAPER)
 
 func _help() -> void:

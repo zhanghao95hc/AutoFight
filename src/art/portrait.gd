@@ -13,7 +13,7 @@ func _ready() -> void:
 	size=Vector2i(300,300)
 	transparent_bg=true
 	own_world_3d=true
-	msaa_3d=Viewport.MSAA_2X
+	msaa_3d=Viewport.MSAA_DISABLED
 	render_target_update_mode=SubViewport.UPDATE_DISABLED
 	var env:=Environment.new()
 	env.background_mode=Environment.BG_COLOR
@@ -41,9 +41,9 @@ func show_model(id: String) -> void:
 	figure=Piece.new()
 	figure.build(model)
 	add_child(figure)
-	lens.size=3.38 if id=="B03" else 2.62 if id.begins_with("B") else 2.03
-	var target:=Vector3.UP*(1.1 if id.begins_with("B") else .75)
-	lens.position=target+Vector3(2.2,2.0,4)
+	lens.size=1.67 if id.begins_with("B") else 1.32
+	var target:=Vector3.UP*(.63 if id.begins_with("B") else .48)
+	lens.position=target+Vector3(0,1.65,5)
 	lens.look_at(target)
 	time=0
 	pose(0.)
@@ -53,4 +53,3 @@ func pose(dt: float) -> void:
 	time+=dt
 	figure.facing=0
 	figure.pose(model,0,Vector3.ZERO,time,1.,false,false)
-	figure.rotation.y=.16+sin(time*.83)*.52

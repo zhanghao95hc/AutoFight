@@ -1,29 +1,19 @@
 extends "res://src/art/roles.gd"
-# Original mesh kit shared between the portraits and the full-size chessmen.
-const MODELS=preload("res://assets/field/sculpts.res")
-static var finish: ShaderMaterial
-static var parts: Dictionary={}
 
-static func mount(parent: Node3D,key: String) -> MeshInstance3D:
-	if not finish:
-		finish=ShaderMaterial.new()
-		finish.shader=preload("res://assets/field/enamel.gdshader")
-		var outline:=ShaderMaterial.new()
-		outline.shader=preload("res://assets/field/edge.gdshader")
-		finish.next_pass=outline
-		for idx in MODELS.get_item_list():
-			parts[MODELS.get_item_name(idx)]=MODELS.get_item_mesh(idx)
-	var part:=MeshInstance3D.new()
-	part.name=key
-	part.mesh=parts[key]
-	part.material_override=finish
-	parent.add_child(part)
-	return part
+# Shared by the board, journal and the UI. Also works before the first editor import.
+static var sheets:Dictionary={}
 
-static func base(parent: Node3D,u) -> void:
-	var boss: bool=u.code.begins_with("B")
-	var part:=mount(parent,"boss" if boss else "hostile" if u.enemy else "friendly")
-	if u.derived or u.code.begins_with("S"):part.scale=Vector3(.79,1,.79)
+static func sheet(id:String) -> Texture2D:
+	if not sheets.has(id):
+		var path:="res://assets/pixels/"+id+".png"
+		if FileAccess.file_exists(path):
+			var image:=Image.new()
+			var err:=image.load_png_from_buffer(FileAccess.get_file_as_bytes(path))
+			assert(err==OK,path)
+			sheets[id]=ImageTexture.create_from_image(image)
+		else:
+			sheets[id]=load(path)
+	return sheets[id]
 
 # World sizes are independent of deployment cells and input hit targets.
 static func ratio(u) -> float:

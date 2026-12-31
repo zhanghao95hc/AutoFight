@@ -2,17 +2,19 @@ extends Control
 
 const Grid = preload("res://src/core/grid.gd")
 const Roster = preload("res://src/core/roster.gd")
-const NIGHT := Color("#10212b")
-const DEEP := Color("#08151f")
-const TEAL := Color("#73e2d0")
+const Pixels=preload("res://src/art/field_kit.gd")
+const Folio=preload("res://src/art/folio.gd")
+const NIGHT := Color("#181c33")
+const DEEP := Color("#0c0d20")
+const TEAL := Color("#76efd9")
 const GOLD := Color("#ffd184")
-const PAPER := Color("#f4edd8")
-const DIM := Color("#b4c8cc")
-const DULL := Color("#829ca5")
-const RULE := Color("#3b555f")
-const DANGER := Color("#ff886a")
-const STORM := Color("#203947")
-const SKY := Color("#6cbff1")
+const PAPER := Color("#fff1d9")
+const DIM := Color("#c3c9df")
+const DULL := Color("#989eb9")
+const RULE := Color("#464c6b")
+const DANGER := Color("#ff906e")
+const STORM := Color("#2b3459")
+const SKY := Color("#83cffa")
 const MID := HORIZONTAL_ALIGNMENT_CENTER
 const END := HORIZONTAL_ALIGNMENT_RIGHT
 var regular := SystemFont.new()
@@ -49,11 +51,20 @@ func wash(r: Rect2,a: Color,b: Color,horizontal:=false) -> void:
 	var ends:=PackedColorArray([a,b,b,a] if horizontal else [a,a,b,b])
 	draw_polygon(PackedVector2Array([p,Vector2(q.x,p.y),q,Vector2(p.x,q.y)]),ends)
 
+func glyph(index:int,p:Vector2,r:float,tint:=Color.WHITE) -> void:
+	var region:=Rect2(32*(index%9),32*floori(index/9.),32,32)
+	draw_texture_rect_region(Pixels.sheet("icons"),Rect2((p-Vector2.ONE*r).round(),Vector2.ONE*roundf(r*2)),region,tint)
+
 func coin(p: Vector2,r: float,c:=GOLD) -> void:
-	draw_circle(p,r,c,true,-1,true)
-	draw_circle(p,r*.76,Color("#945320"),false,1.3,true)
-	diamond(p.x,p.y,r*.44,Color("#804220"))
-	diamond(p.x-r*.43,p.y-r*.63,r*.22,PAPER)
+	glyph(45,p,r*1.26,Color.WHITE if c==GOLD else c)
+
+func chip(r:Rect2,c:Color,cut:=4.) -> void:
+	var a:=r.position.round()
+	var b:=r.end.round()
+	var k:=minf(cut,floorf(minf(r.size.x,r.size.y)*.24))
+	rect(a.x+k,a.y,b.x-a.x-k*2,k,c)
+	rect(a.x,a.y+k,b.x-a.x,b.y-a.y-k*2,c)
+	rect(a.x+k,b.y-k,b.x-a.x-k*2,k,c)
 
 func resize_sheet(amount: float) -> void:
 	sheet_scale=amount
@@ -61,6 +72,7 @@ func resize_sheet(amount: float) -> void:
 	draw_set_transform(sheet_origin,0,Vector2.ONE*sheet_scale)
 
 func _ready() -> void:
+	texture_filter=CanvasItem.TEXTURE_FILTER_NEAREST
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	mouse_filter=MOUSE_FILTER_IGNORE
 	regular.font_names=PackedStringArray(["Microsoft YaHei UI","Microsoft YaHei","Noto Sans SC","Source Han Sans CN"])
@@ -170,11 +182,11 @@ func button(id: String,x: float,y: float,w: float,h: float,s: String,kind := 0,p
 	if enabled:
 		buttons[id]=hit
 	var hot: bool=enabled and hit.has_point(game.cursor)
-	var bg: Color=[STORM,Color("#16414a"),GOLD,Color("#132832")][kind]
-	var edge: Color=[Color("#526f78"),TEAL,Color("#ffe4a5"),RULE][kind]
+	var bg: Color=[STORM,Color("#1c4854"),GOLD,Color("#1e253f")][kind]
+	var edge: Color=[Color("#6c7898"),TEAL,Color("#ffe4a5"),RULE][kind]
 	var fg: Color=[PAPER,TEAL,DEEP,DIM][kind]
 	if not enabled:
-		bg=Color("#13242d")
+		bg=Color("#1d2136")
 		edge=RULE
 		fg=DULL
 	elif hot:
@@ -182,27 +194,24 @@ func button(id: String,x: float,y: float,w: float,h: float,s: String,kind := 0,p
 		edge=PAPER
 	var action:=kind==2 and enabled
 	var lit:=kind==1 and enabled
-	var inset:=minf(8,h*.15) if action else 0.0
-	var v:=PackedVector2Array([Vector2(x+inset,y),Vector2(x+w-inset,y),Vector2(x+w,y+inset),Vector2(x+w,y+h-inset),Vector2(x+w-inset,y+h),Vector2(x+inset,y+h),Vector2(x,y+h-inset),Vector2(x,y+inset)])
+	var cut:=5. if action else 3.
+	chip(r.grow(1.),Color("#090b19"),cut)
+	chip(r,edge,cut)
+	chip(r.grow(-2.),bg,cut-1.)
+	var upper:=Color("#fff2b9") if action else bg.lightened(.12 if enabled else .04)
+	var lower:=Color("#bf652f") if action else bg.darkened(.38)
+	rect(x+cut,y+2,w-cut*2,3 if action else 2,upper)
+	rect(x+cut,y+h-6,w-cut*2,4,lower)
 	if action:
-		var top:=bg.lightened(.24)
-		var bottom:=bg.lerp(Color("#cf7938"),.52)
-		draw_polygon(v,PackedColorArray([top,top,top,bottom,bottom,bottom,bottom,top]))
-		v.append(v[0])
-		draw_polyline(v,edge,1.5,true)
-		rule(x+8,y+4,w-16,Color("#9b692a"))
-		rule(x+8,y+h-5,w-16,Color("#9b692a"))
+		rect(x+3,y+h-10,w-6,4,Color("#f2a44c"))
 		if w>148 and w-55>_size_pt(pt)*s.length():
 			for side in [-1,1]:
-				var cx: float=x+w/2+side*(w/2-20+3*focus(id))
-				diamond(cx,y+h/2,5,Color("#724523"))
-				diamond(cx,y+h/2,2,GOLD)
-	else:
-		wash(r,bg.lightened(.037) if enabled else bg,bg.darkened(.14))
-		rim(r,edge)
-		if lit or hot:
-			var line:=w-6 if lit else (w-6)*focus(id)
-			rect(x+(w-line)/2,y+h-3,line,2,TEAL if lit else GOLD)
+				var cx:float=x+w/2+side*(w/2-18-3*focus(id))
+				for k in 3:
+					rect(cx+side*3*k,y+h*.5-6+2*k,3,12-4*k,Color("#723832"))
+	elif lit or hot:
+		var length:=w-12 if lit else (w-12)*focus(id)
+		rect(x+(w-length)/2,y+h-5,length,3,TEAL if lit else GOLD)
 	tx(s,x+5,y+h/2+_size_pt(pt)*.365,pt,fg,w-10,MID,1 if kind in [1,2] else 0)
 
 func action_at(p: Vector2) -> String:
@@ -212,24 +221,20 @@ func action_at(p: Vector2) -> String:
 	return ""
 
 func emblem(p: Vector2,r: float,side := GOLD) -> void:
-	var hull := PackedVector2Array()
-	for v in [Vector2(-0.8,-0.56),Vector2(0,-0.92),Vector2(0.8,-0.56),Vector2(0.68,0.42),Vector2(0,1.0),Vector2(-0.68,0.42)]:
-		hull.append(p+r*v)
-	draw_colored_polygon(hull,Color("#213840"))
-	hull.append(hull[0])
-	draw_polyline(hull,side,2.2,true)
-	diamond(p.x,p.y+1,r*0.43,side)
-	diamond(p.x,p.y+1,r*0.19,DEEP)
+	glyph(50,p,r*1.2,side.lightened(.6))
 
 func flame(x: float,y: float) -> void:
-	draw_colored_polygon(PackedVector2Array([Vector2(x,y+19),Vector2(x-16,y+7),Vector2(x-16,y-11),Vector2(x-9,y-4),Vector2(x+1,y-26),Vector2(x+5,y-9),Vector2(x+13,y-16),Vector2(x+17,y+6)]),GOLD)
-	draw_colored_polygon(PackedVector2Array([Vector2(x,y+13),Vector2(x-7,y+4),Vector2(x,y-9),Vector2(x+7,y+4)]),Color("#b3542f"))
-	draw_line(Vector2(x-17,y+20),Vector2(x,y+26),GOLD,2.0,true)
-	draw_line(Vector2(x+17,y+20),Vector2(x,y+26),GOLD,2.0,true)
+	glyph(46,Vector2(x,y-2),27)
+	rect(x-10,y+21,20,3,GOLD)
+	rect(x-6,y+24,12,2,Color("#aa5836"))
 
 func meter(x: float,y: float,w: float,h: float,ratio: float,c: Color) -> void:
-	rect(x,y,w,h,Color("#060e13"))
-	rect(x+1,y+1,(w-2)*clampf(ratio,0.0,1.0),h-2,c)
+	rect(x,y,w,h,Color("#090a13"))
+	var length:=(w-2)*clampf(ratio,0.0,1.0)
+	rect(x+1,y+1,length,h-2,c)
+	if h>6:
+		rect(x+1,y+1,length,2,c.lightened(.36))
+		rect(x+1,y+h-3,length,2,c.darkened(.3))
 
 func arrow(p: Vector2,q: Vector2,c: Color,dotted := false) -> void:
 	if p.distance_to(q)<7:

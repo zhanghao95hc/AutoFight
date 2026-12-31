@@ -1,8 +1,8 @@
 # 《余烬远征》开发对照表
 
-设计基线为 [GDD v1.4](GDD.md)。本表记录实现和验证进度，所有玩法细节以 GDD 为准。
+设计基线为 [GDD v1.5](GDD.md)。本表记录实现和验证进度，所有玩法细节以 GDD 为准。
 
-**2026-12-30 当前状态**　P5 0.6.0 已推送至 [d35ebc5](https://github.com/zhanghao95hc/AutoFight/commit/d35ebc5660ba75abfefdc4f695b60dc1d573cca6)，见 [P5 阶段报告](tests/P5.md)。[第一轮界面与美术修订](tests/UIArt.md) 已推送至 [3aade8d](https://github.com/zhanghao95hc/AutoFight/commit/3aade8d401ae6fcef05a9d267648a51ffc8fcfa8)。第二轮 [战场辨识度与素材修订](tests/FieldArt.md) 已推送并核对 [c49d382](https://github.com/zhanghao95hc/AutoFight/commit/c49d3825dc1257b10f0edcaa8c058cfda830ae1c)。已按 [P6 方案](P6正式发行差距与开发优化方案.md) 实施 A～E，当前为 **本地 0.7.0 封闭测试候选**。详见 [阶段报告](tests/P6.md)与[发行清单](tests/P6-发行准备.md)。本地源码已接入[战场重制](tests/正式棋子与战场重制.md)，未重新导出安装包。程序回归覆盖 T01～T17。首次玩家、回访及第二设备仍待验。日常游戏双击 [启动游戏.cmd](启动游戏.cmd)，独立空档计时用 [计时试玩.cmd](计时试玩.cmd)。
+**2026-12-31 当前状态**　P5 0.6.0 已推送至 [d35ebc5](https://github.com/zhanghao95hc/AutoFight/commit/d35ebc5660ba75abfefdc4f695b60dc1d573cca6)，见 [P5 阶段报告](tests/P5.md)。[第一轮界面与美术修订](tests/UIArt.md) 已推送至 [3aade8d](https://github.com/zhanghao95hc/AutoFight/commit/3aade8d401ae6fcef05a9d267648a51ffc8fcfa8)。第二轮 [战场辨识度与素材修订](tests/FieldArt.md) 已推送并核对 [c49d382](https://github.com/zhanghao95hc/AutoFight/commit/c49d3825dc1257b10f0edcaa8c058cfda830ae1c)。已按 [P6 方案](P6正式发行差距与开发优化方案.md) 实施 A～E，当前为 **本地 0.7.0 封闭测试候选**。详见 [阶段报告](tests/P6.md)与[发行清单](tests/P6-发行准备.md)。[先前战场重制](tests/正式棋子与战场重制.md) 已由 [e5f1eaf](https://github.com/zhanghao95hc/AutoFight/commit/e5f1eaf) 留存。当前源码采用 [02 战棋像素](tests/战棋像素重制.md)，未重新导出安装包。程序回归覆盖 T01～T17。首次玩家、回访及第二设备仍待验。日常游戏双击 [启动游戏.cmd](启动游戏.cmd)，独立空档计时用 [计时试玩.cmd](计时试玩.cmd)。
 
 **基线静态检查**　2026-12-29 已核对 v1.0 的章节链接、表格结构、内容编号、阵营与职业归属、编队引用、地图通行和出生格。按每幕两种岔路与打或跳过精英战，枚举 64 种战斗路线，核算战斗数、基础金币及必经奖励。另按公式复算灰栈桥的落点、护盾和生命。以上仅核对文档内部一致性，未运行战斗程序。
 
@@ -18,6 +18,14 @@
 | P5 三幕决策与复盘 | [路线](GDD.md#s03)、[购物](GDD.md#s04)、[首领](GDD.md#s13)、[构筑](GDD.md#s14)、[界面](GDD.md#s15)、[工程](GDD.md#s17) | T01～T17、V01～V10 | A～E 已实现并按场景验证，真人体验和第二台设备待验 | [P5 阶段报告](tests/P5.md) |
 | P6 封闭测试候选 | [开局](GDD.md#s02)、[首领](GDD.md#s13)、[构筑](GDD.md#s14)、[界面](GDD.md#s15)、[工程](GDD.md#s17) | T01～T17、V01～V10、W01～W06 | A～E 已开发，本机核验与真人、设备、发行分开登记 | [P6 报告](tests/P6.md) · [对照数据](tests/P6-metrics.json) |
 | P6 后战场重制 | [棋盘](GDD.md#s05)、[战场表现](GDD.md#s16)、[工程](GDD.md#s17) | T16、V05、V09、W02 相关场景 | 已接入远征、回看、试摆、进阶与图鉴。真人辨识、第二设备和本版耐久待验 | [重制报告](tests/正式棋子与战场重制.md) |
+| 全局 02 战棋像素 | [棋盘](GDD.md#s05)、[界面](GDD.md#s15)、[视听](GDD.md#s16)、[工程](GDD.md#s17) | T16、V05、V09、W02 相关场景 | 59 种外观、动作与弹道、五战场、整套界面、装备与遗物已接入。真人和低配机待验 | [实机与回归记录](tests/战棋像素重制.md) |
+
+## 2026-12-31 · 02 战棋像素
+
+- **设计**　用户选定 02 战棋像素，先将目标写入 GDD v1.5 的 §5、§16、T16、§19.1 与变更记录。按第二排样张修正人形的头身与重心。维持原有格心、立体高差、攻击步与命中判定。
+- **实现**　[美术清单](assets/field/README.md) 记录五名样板原图、全员三种主要姿态、逐帧动作、职业徽记、26 种效果、景物与物品图集。[场景插画](assets/art/README.md) 覆盖标题和六种地区画面。旧雕模退出运行时。
+- **自动与实机检查**　[样张核对](tests/pixel_reference.gd)、[资产检查](tests/pixel_assets.gd)、[动作帧](tests/field_motion.gd)、[特效](tests/field_signals.gd)、[同刻遮挡](tests/field_clarity.gd)、[整局界面](tests/full_play.gd) 及相应回归见上表。34 人三帧投影重叠含底座由 3.93% 降至 2.96%，去底座由 1.11% 降至 0.12%。巨龙预警同刻含底座仍有 6.20%。同场比较 20 份事件摘要、84 条状态记录与 240 个采样点均一致。
+- **真人**　尚未开展去标签职业、动作与危险格辨识试验。低配置第二台设备、本版长时耐久与发行包验收另计。
 
 ## 战场辨识度与素材修订
 

@@ -3,7 +3,8 @@ extends Node3D
 # A depth-tested instance per marked cell. A warning can supersede a preview or an
 # impact, never the other way round. Both batches are rebuilt from the displayed tick.
 enum Ground { TINT, RIPPLE, SCORCH, POOL, HUSH, CAST, SMASH, TOLL, BREATH }
-enum Spark { HIT, SWEEP, ICE, FLAME, HEAL, WARD, ARC, DOUBLE, THUMP, PIERCE, SHARD, RUNE, FLARE, QUARREL, EMBER, BOMB, CRYSTAL, LEAF, THORNS }
+enum Spark { HIT, SWEEP, ICE, FLAME, HEAL, WARD, ARC, DOUBLE, THUMP, PIERCE, SHARD, RUNE, FLARE, QUARREL, EMBER, BOMB, CRYSTAL, LEAF, THORNS,
+	CRESCENT, CHIME, ANTLERS, VOLLEY, CLAW, BONE, WINGS }
 const DEPTHS=128
 var tiles: MultiMesh
 var sprites: MultiMesh
@@ -23,7 +24,7 @@ func _ready() -> void:
 	tiles=_batch(plane,pigment,80)
 	var sprite:=ShaderMaterial.new()
 	sprite.shader=preload("res://assets/field/impacts.gdshader")
-	sprite.set_shader_parameter("atlas",preload("res://src/art/pigments.gd").sheet("res://assets/field/impacts.png"))
+	sprite.set_shader_parameter("atlas",preload("res://src/art/field_kit.gd").sheet("sparks"))
 	sprites=_batch(QuadMesh.new(),sprite,DEPTHS)
 	var ring:=PlaneMesh.new()
 	ring.size=Vector2.ONE*1.18

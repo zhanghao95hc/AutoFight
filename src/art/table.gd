@@ -172,7 +172,7 @@ func attach(sim) -> void:
 		actor.charge=0.
 		actor.victorious=false
 		actor.swing_type=""
-		actor.turn_snap=true
+		actor.broken=u.code=="B01" and sim.fractured
 		actor.visible=true
 		actor.pose(u,sim.tick,Vector3.ZERO,ambient,1.0,false,false)
 		if in_campaign and framing in ["prep","battle"]:actor.scale*=Kit.ratio(u)
@@ -246,8 +246,6 @@ func update_pose(dt: float, time: float, active: bool, selected: int,
 	if not low_detail:land.animate(ambient)
 	land.orient(rotation_index)
 	land.expose_units(rotation_index,battle,dt)
-	if land.mill:
-		land.mill.visible=rotation_index!=1
 	land.sync_tiles(battle.grid)
 	for u in battle.units:
 		ensure_piece(u)
@@ -308,7 +306,7 @@ func update_pose(dt: float, time: float, active: bool, selected: int,
 			actor.charge=clampf(1.-(battle.hazards.west_due-time)/20.,0.,1.)
 		if u.code=="B01":
 			face=Vector3.FORWARD*-1
-			actor.crest.visible=not battle.fractured
+			actor.broken=battle.fractured
 			if battle.smash_due>battle.tick:
 				actor.charge=clampf(1.-(battle.smash_due-time)/30.,0.,1.)
 		actor.position=base

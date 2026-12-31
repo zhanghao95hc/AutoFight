@@ -14,7 +14,7 @@ void fragment(){
 	int kind=int(cue.x+.5);
 	float amount=cue.y;
 	int joins=int(cue.z+.5);
-	vec2 p=local, a=abs(p);
+	vec2 p=(floor(local*40.)+.5)/40., a=abs(p);
 	vec4 edges=vec4(.5+p.x,.5-p.x,.5+p.y,.5-p.y);
 	float near_edge=min(min(edges.x,edges.y),min(edges.z,edges.w));
 	float perimeter=1.;

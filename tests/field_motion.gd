@@ -1,9 +1,9 @@
 extends SceneTree
-# T16. Isolated joint tests. The sheet normalises wind-up to eight ticks for
+# T16. Rendered pose tests. The sheet normalises wind-up to eight ticks for
 # direct pose comparison. Match timings and VFX are exercised by field_art.
 const Portrait=preload("res://src/art/portrait.gd")
 const Catalog=preload("res://src/core/chapter.gd")
-const OUT="res://qa-output/field-v14/action/"
+const OUT="res://qa-output/px15/action/"
 const FRAMES=56
 class Sheet extends "res://src/ui/campaign_pages.gd":
 	var views:Array=[]
@@ -47,9 +47,7 @@ func check(ok:bool,msg:String) -> void:
 		printerr("FAIL ",msg)
 
 func signature(p) -> Array:
-	var joints:=[p.rig.transform,p.torso.transform,p.arm.transform,p.off.transform,p.crest.transform]
-	for leg in p.legs:joints.append(leg.transform)
-	return joints
+	return [p.frame_index,p.launch_point(),p.sprite.transform,p.side]
 
 func place(v,t:float) -> void:
 	var p=v.figure
@@ -64,7 +62,7 @@ func place(v,t:float) -> void:
 	if t>=8.:p.observe({"key":"hit","tick":8,"skill":u.code,"src":1,"dst":2},u)
 	p.pose(u,clock,Vector3.BACK,0,.025,true,false)
 
-func joints_test(v) -> void:
+func frames_test(v) -> void:
 	var p=v.figure
 	var u=v.model
 	var trace:=[]
@@ -84,10 +82,6 @@ func joints_test(v) -> void:
 		check(state==signature(p),v.code+" pause")
 	place(v,5.)
 	check(trace[1]==signature(p),v.code+" rewind")
-	# Check per-model motion separately from the silhouette and material.
-	var digest:=hash([trace[1].slice(1),trace[2].slice(1),trace[3].slice(1)])
-	check(not traces.has(digest),v.code+" duplicate attack "+str(traces.get(digest,"")))
-	traces[digest]=v.code
 	place(v,8.)
 	for tag in ["reflect","burn","pool","extra","follow","ricochet","ember","flare"]:
 		p.observe({"key":"hit","tick":10,"skill":tag,"src":1,"dst":2},u)
@@ -120,10 +114,9 @@ func run() -> void:
 			root.add_child(v)
 			v.show_model(id)
 			v.size=Vector2i(256,256)
-			v.lens.size*=1.21 if id.left(3) in ["U07","E14","E05"] else 1.12
-			v.figure.rotation.y=.42 if id.left(3) in ["U06","U09","U11","U12","E07","E09","S04"] else -.12
+			v.lens.size*=1.32
 			sheet.views.append(v)
-			joints_test(v)
+			frames_test(v)
 		for i in FRAMES:
 			var probe:=i in [0,16,22,28,38,55]
 			if not movie and not probe:continue
@@ -133,7 +126,18 @@ func run() -> void:
 			await RenderingServer.frame_post_draw
 			if movie or probe:
 				for v in sheet.views:
-					var bounds:Rect2i=v.get_texture().get_image().get_used_rect()
+					var rendered:Image=v.get_texture().get_image()
+					var bounds:=rendered.get_used_rect()
+					if i in [0,16,22,28]:
+						var signature_hash:=hash(rendered.get_data())
+						var poses:Array=v.get_meta("poses",[])
+						check(not poses.has(signature_hash),v.code+" unchanged raster "+str(i))
+						poses.append(signature_hash)
+						v.set_meta("poses",poses)
+						if i==28:
+							var digest:=hash(poses.slice(1))
+							check(not traces.has(digest),v.code+" duplicate sequence")
+							traces[digest]=v.code
 					check(bounds.get_area()>250 and Rect2i(1,1,254,254).encloses(bounds),v.code+" framing "+str(i)+" "+str(bounds))
 			var path:=OUT+"%04d.png"%(page*FRAMES+i)
 			check(root.get_texture().get_image().save_png(path)==OK,"frame "+path)

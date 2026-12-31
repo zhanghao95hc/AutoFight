@@ -30,13 +30,12 @@ func portrait_or_icon(idx: int,id: String,point: Vector2,radius: float,c: Color)
 	if idx>=miniatures.size() or miniatures[idx].code!=id:
 		insignia(id,point,radius,c)
 		return
-	draw_circle(point,radius,DEEP)
-	draw_arc(point,radius,0,TAU,64,c,1.5,true)
+	cartouche(point,radius,c)
 	var pad:=Vector2.ONE*radius*1.22
 	draw_texture_rect(miniatures[idx].get_texture(),Rect2(point-pad,pad*2),false)
 
 func _window(title: String,sub: String="") -> void:
-	panel_box(234,94,1132,715,Color("#102229fc"))
+	panel_box(234,94,1132,715,Color("#171c35fc"))
 	tx(title,286,168,34,GOLD,-1,HORIZONTAL_ALIGNMENT_LEFT,2)
 	tx(sub,288,208,17,DIM,1000)
 	button("close",1191,131,123,47,"关闭",0)

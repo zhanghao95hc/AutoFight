@@ -24,7 +24,7 @@ func _draw() -> void:
 		"lost","won":final_page()
 		"beacon":
 			rect(0,0,1600,91,DEEP)
-			rect(0,721,1600,179,Color("#0b1820ee"))
+			rect(0,721,1600,179,Color("#100f22ee"))
 			rule(0,721,1600,GILT)
 			flame(104,792)
 			tx("山巅复燃",152,812,45,PAPER,-1,HORIZONTAL_ALIGNMENT_LEFT,2)
@@ -251,7 +251,7 @@ func _alarms() -> void:
 				b_fx.burst(FX.Spark.HIT if smash else FX.Spark.FLAME,game.table.pos(q)+Vector3.UP*(.18+age*.05),.8 if smash else 1.45,.62*(1.-age/7.))
 
 func _prepare_panel() -> void:
-	wash(Rect2(1226,74,374,826),Color("#122a39"),DEEP)
+	wash(Rect2(1226,74,374,826),Color("#202849"),DEEP)
 	rect(1226,74,1,826,GILT)
 	var spec: Dictionary=journey.find(game.inspect_id)
 	var u=game.sim.unit(game.inspect_id)
@@ -346,7 +346,7 @@ func _order_buttons(u: Dictionary) -> void:
 	wrap_text(DB.ORDERS[key],X,585,W,16,DIM,22,2)
 
 func _market() -> void:
-	rect(0,641,1226,259,Color("#0c1a20fc"))
+	rect(0,641,1226,259,Color("#10132afc"))
 	rule(0,641,1226,GILT)
 	var bench: Array=journey.bench()
 	tx("待命  %s/8"%bench.size(),28,687,17,DIM)
@@ -356,7 +356,7 @@ func _market() -> void:
 			var u: Dictionary=bench[i]
 			button("reserve:"+str(u.id),x,657,126,46,DB.title(u)+(" ★" if u.branch else ""),1 if u.id==game.inspect_id else 0,16)
 		else:
-			rect(x,657,126,46,Color("#12242b"))
+			rect(x,657,126,46,Color("#1c2240"))
 			rim(Rect2(x,657,126,46),RULE)
 			diamond(x+63,680,4,RULE)
 	rule(27,717,1170)
@@ -365,7 +365,7 @@ func _market() -> void:
 		var r:=Rect2(x,731,178,144)
 		var id: String=state.shop[i]
 		if not id:
-			draw_rect(r,Color("#11232a"))
+			draw_rect(r,Color("#181e34"))
 			rim(r,RULE)
 			tx("已招募",x,810,16,DULL,178,MID)
 			continue
@@ -374,9 +374,9 @@ func _market() -> void:
 		var hot: bool=r.has_point(game.cursor)
 		buttons[action]=r
 		var accent:=TEAL if count>=2 else GOLD if count else Color("#75a8bc")
-		var shade:=Color("#2b4549") if count else Color("#1a3444")
+		var shade:=Color("#37354e") if count else Color("#263250")
 		var glow:=focus(action)
-		wash(r,shade.lightened(.09*glow),Color("#11232d"))
+		wash(r,shade.lightened(.09*glow),Color("#161d34"))
 		rim(r,PAPER if hot else accent if count else RULE,1.8 if hot else 1.)
 		rect(x,731,178,3,accent)
 		miniature(id,Vector2(x+43,781),33+glow*2,accent)
@@ -433,7 +433,7 @@ func _guide(compact: bool) -> void:
 	else:
 		_hint(compact)
 	if compact and game.drawer!="hint":
-		panel_box(24,386,218,82,Color("#081920e5"))
+		panel_box(24,386,218,82,Color("#101529e5"))
 		_legend(59,409)
 		tx("金点表示星级",39,454,15,GOLD,188,MID)
 	_inventory()
@@ -443,7 +443,7 @@ func _is_tutorial() -> bool:
 
 func _hint(compact: bool) -> void:
 	var info: Array=journey.encounter()
-	panel_box(24,99,219,207,Color("#101f26ec"))
+	panel_box(24,99,219,207,Color("#191c34ec"))
 	tx(info[0],43,138,23,PAPER,-1,HORIZONTAL_ALIGNMENT_LEFT,2)
 	rule(43,156,177)
 	var hint: String=Voices.fork(state.act,state.node,info[6])
@@ -468,7 +468,7 @@ func _hint(compact: bool) -> void:
 		return
 	var y:=381 if state.node=="B" else 338
 	for id in journey.links():
-		rect(24,y-24,135,34,Color("#0d2629de"))
+		rect(24,y-24,135,34,Color("#191d37de"))
 		diamond(42,y-7,5,TEAL)
 		var codes: Array=[]
 		for u in journey.front():
@@ -480,6 +480,7 @@ func _hint(compact: bool) -> void:
 func _inventory() -> void:
 	for i in mini(9,state.bag.size()):
 		button("carry:"+str(i),1032,105+51*i,168,41,DB.name_of(state.bag[i]),1 if i==game.gear_idx else 0,16)
+		insignia(state.bag[i],Vector2(1051,125+51*i),15,TEAL)
 	if game.gear_idx>=0 and not game.overlay:
 		stroked("点选穿戴者",Vector2(1113,137+51*state.bag.size()),17,GOLD)
 	var hit:=action_at(game.cursor)
@@ -501,7 +502,7 @@ func _inventory() -> void:
 		var p: Vector2i=game.hover_cell
 		var ground: String=game.sim.grid.at(p)
 		var tip: String={"hill":"远程射程 +1","river":"步行时间加倍","meadow":"开场隐蔽","wall":"阻挡射线","barrel":"遇火连爆","rune":"每秒 +4 法力"}.get(ground,"")
-		rect(19,586,242,40,Color("#08181eee"))
+		rect(19,586,242,40,Color("#12162bee"))
 		tx(Grid.label(p)+"   "+Grid.NAMES[ground]+"  "+tip,33,612,16,PAPER,220)
 
 func _battle_badge(u,p: Vector2,_c: Color) -> void:
@@ -630,7 +631,7 @@ func _notes() -> void:
 
 func _battle_strip() -> void:
 	var b=game.sim
-	panel_box(255,736,948,68,Color("#09191ff5"))
+	panel_box(255,736,948,68,Color("#10142af5"))
 	tx("战斗时间轴",276,766,16,GOLD)
 	tx("秒",370,790,14,DIM)
 	var seen_loss:=false
@@ -655,7 +656,7 @@ func _battle_strip() -> void:
 
 func _review_bar() -> void:
 	var b=game.sim
-	wash(Rect2(0,776,1600,124),Color("#142d38"),DEEP)
+	wash(Rect2(0,776,1600,124),Color("#292f50"),DEEP)
 	rule(0,776,1600,GILT)
 	var entry: Dictionary=game.review_entry
 	var attempt: int=entry.get("opening",{}).get("attempt",0)
@@ -671,7 +672,7 @@ func _review_bar() -> void:
 	var track:=buttons.timeline as Rect2
 	var ratio:=at/float(duration)
 	var fill_x:=track.position.x+track.size.x*ratio
-	rect(236,802,640,9,Color("#405968"))
+	rect(236,802,640,9,Color("#485277"))
 	rect(236,802,640*ratio,9,TEAL if not accessible else SKY)
 	for time in range(100,duration,100):
 		rect(236+640.*time/duration,798,1,17,Color(PAPER,.39))
@@ -721,7 +722,7 @@ func _summary() -> void:
 		if e.key=="hit" and not b.unit(e.dst).enemy and not b.unit(e.dst).derived:
 			stats[e.dst]=stats.get(e.dst,0)+e.lost
 	var most: int=stats.values().max() if stats else 0
-	panel_box(30,106,412,365,Color("#0b1d29f7"))
+	panel_box(30,106,412,365,Color("#1b203bf7"))
 	var hue:=GOLD if won else DANGER
 	var banner:=Rect2(31,107,410,123)
 	landscape(journey.encounter()[1],banner)
@@ -890,6 +891,7 @@ func _party() -> void:
 	tx("全队遗物    %s"%state.relics.size(),894,278,20,GOLD)
 	for i in state.relics.size():
 		button("relic:"+str(i),894+211*(i%2),301+floori(i/2.0)*57,201,47,DB.name_of(state.relics[i]),1 if i==game.relic_index else 0,17)
+		insignia(state.relics[i],Vector2(916+211*(i%2),324+floori(i/2.)*57),16,GOLD)
 	if state.relics:
 		var details: Array=DB.RELICS[state.relics[game.relic_index]]
 		tx(details[0]+"   /   "+details[2],894,571,19,TEAL)
@@ -903,7 +905,7 @@ func _equipment() -> void:
 		var x:=289+517*i
 		if u.gear.size()<=i:
 			var box:=Rect2(x,266,502,139)
-			wash(box,Color("#112a35"),DEEP)
+			wash(box,Color("#222b4a"),DEEP)
 			rim(box,RULE)
 			var p:=Vector2(x+72,335)
 			cartouche(p,35,DULL)
@@ -927,7 +929,7 @@ func _equipment() -> void:
 		var selected: bool=game.gear_idx==i
 		var equipped: bool=id in u.gear
 		var active: bool=selected or focus("wear:"+str(i))>0
-		wash(Rect2(287,y-36,1026,57),Color("#20505a") if active else Color("#1e3845"),Color("#0e2029"),true)
+		wash(Rect2(287,y-36,1026,57),Color("#1e4c56") if active else Color("#2a3655"),Color("#131a2f"),true)
 		if selected:rect(287,y-36,4,57,TEAL)
 		insignia(id,Vector2(321,y-7),24,GOLD)
 		tx(DB.name_of(id),360,y,19,PAPER,158)
@@ -1111,7 +1113,7 @@ func _book() -> void:
 
 func _camera_pad() -> void:
 	var y:=479 if game.phase=="ready" else 667
-	panel_box(24,y,218,99,Color("#0c2029ec"))
+	panel_box(24,y,218,99,Color("#171f39ec"))
 	var dirs:=["北 ↑","北 →","北 ↓","北 ←"]
 	button("turn:-1",32,y+8,47,38,"↶",0,22)
 	button("camera",85,y+8,96,38,dirs[game.table.rotation_index],3,16)

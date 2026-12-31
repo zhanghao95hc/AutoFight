@@ -127,28 +127,44 @@ func _flight(u,fx:FX) -> void:
 	var roll:=atan2(tangent.dot(fx.camera_basis.y),tangent.dot(fx.camera_basis.x))
 	fx.burst(id,loc+fx.camera_basis.z*.16,radius,.80,roll,t,u.enemy)
 
-func _signature(e:Dictionary,code:String) -> int:
+func _signature(e:Dictionary,code:String,branch:="") -> int:
+	if e.skill=="reflect":return FX.Spark.THORNS
+	if e.skill=="wing":return FX.Spark.WINGS
+	if e.skill=="thaw" or e.skill=="shatter":return FX.Spark.ICE
+	if e.skill=="U11":return FX.Spark.BONE
+	if e.skill in ["attack","follow",code,"stab","west","execute","reap"]:
+		match code:
+			"U03","U04":
+				if branch=="B":return FX.Spark.VOLLEY
+			"U02":
+				if branch=="B":return FX.Spark.DOUBLE
+				if branch=="A":return FX.Spark.SWEEP
+			"U06","S01","E07":return FX.Spark.ANTLERS
+			"U10","B02","B02E":return FX.Spark.CHIME
+			"U12","S04":return FX.Spark.CRESCENT
+			"E10","E04","E13":return FX.Spark.CLAW
+			"U07","E05","E14","B03":return FX.Spark.FLAME
+			"E01","S02":return FX.Spark.HIT
 	match e.skill:
 		"U02":return FX.Spark.ARC
-		"reflect":return FX.Spark.THORNS
 		"U03","U04","E02","E12","ricochet","extra":return FX.Spark.PIERCE
-		"U05","U12","stab","E13","wing","execute","reap":return FX.Spark.DOUBLE
-		"U09","thaw","shatter":return FX.Spark.SHARD
-		"U10","E15","smash":return FX.Spark.THUMP
+		"U05","stab":return FX.Spark.DOUBLE
+		"U09":return FX.Spark.SHARD
+		"E15","smash":return FX.Spark.THUMP
 		"U07","E05","barrel","U08","S03","flare","alchemy":return FX.Spark.FLARE
 		"attack","follow":
 			match code:
-				"U01","U10","E03","E11","E15","S01","B01":return FX.Spark.THUMP
-				"U02","E01","S02","S04":return FX.Spark.ARC
-				"U05","U12","E04","E10","E13":return FX.Spark.DOUBLE
+				"U01","E03","E11","E15","B01":return FX.Spark.THUMP
+				"U02":return FX.Spark.ARC
+				"U05":return FX.Spark.DOUBLE
 				"U03","U04","E02","E12":return FX.Spark.PIERCE
-				"U07","E05","E14","U08","S03","B03":return FX.Spark.FLARE
+				"U08","S03":return FX.Spark.FLARE
 				"U09":return FX.Spark.SHARD
 	return FX.Spark.RUNE
 
 func _impact(e:Dictionary,fx:FX,world:Vector3,t:float,basic:bool) -> void:
 	var source=game.sim.unit(e.src) if e.src!=0 else null
-	var kind:=_signature(e,source.code if source else "")
+	var kind:=_signature(e,source.code if source else "",source.branch if source else "")
 	var d:Vector3=world-game.table.pos(e.from) if source else Vector3.RIGHT
 	var axis:=Vector2(d.dot(fx.camera_basis.x),d.dot(fx.camera_basis.y)).normalized()
 	if axis==Vector2.ZERO:axis=Vector2.RIGHT
@@ -157,16 +173,18 @@ func _impact(e:Dictionary,fx:FX,world:Vector3,t:float,basic:bool) -> void:
 	var diameter:=.57 if basic else .93
 	var anchor:=world+Vector3.UP*.55-direction*.245+fx.camera_basis.z*.38
 	match kind:
-		FX.Spark.ARC:
+		FX.Spark.ARC,FX.Spark.CRESCENT:
 			roll+=lerpf(-.93,.65,t)
 			diameter*=1.16
 		FX.Spark.DOUBLE:
 			roll+=.34
-		FX.Spark.PIERCE:
+		FX.Spark.PIERCE,FX.Spark.VOLLEY:
 			anchor+=direction*(.3*t-.10)
 			diameter*=1.15
 		FX.Spark.THUMP:
 			anchor+=direction*(t-.22)*.23
+		FX.Spark.FLAME,FX.Spark.SWEEP,FX.Spark.BONE,FX.Spark.ANTLERS,FX.Spark.CHIME,FX.Spark.WINGS:
+			roll=0.
 		FX.Spark.SHARD,FX.Spark.RUNE:
 			roll=.38*t
 		FX.Spark.FLARE:
@@ -252,6 +270,14 @@ func _label_area(p: Vector2,w: float,h: float,limit: float) -> Rect2:
 		if not _obscures(r):return r
 		if not fallback.has_area():fallback=r
 	if fallback.has_area():return fallback
+	if crowded and h<=10.:
+		# A tall status label can consume the whole first ring around a summon.
+		# Prefer a short vertical leader to crossing the adjacent cell boundary.
+		for dy in [0.,-4.,4.,-8.,8.,-12.,12.,-16.,16.,-20.,20.,-24.,24.,-28.,28.,-32.,32.]:
+			for dx in [0.,-.33,.33,-.67,.67,-1.,1.]:
+				r.position=origin+Vector2(dx*max_side,dy).round()
+				if r.position.y<82 or r.end.y>limit or r.position.x<11 or r.end.x>1219:continue
+				if not _reserved(r.grow(2)) and not _obscures(r):return r
 	for i in range(1,13):
 		for col in range(-i,i+1):
 			var row:=i-absi(col)
@@ -263,34 +289,14 @@ func _label_area(p: Vector2,w: float,h: float,limit: float) -> Rect2:
 	return Rect2(origin,r.size)
 
 # Filled silhouettes stay legible on the 720p board, the shop and the inspection card.
-const SIGILS=[
-	[0,-8,7,-5,6,2,4,5,0,8,-4,5,-6,2,-7,-5],
-	[7,-8,7,-3,0,4,2,6,0,8,-3,5,-6,8,-8,6,-5,3,-8,0,-6,-2,-4,0,3,-7],
-	[-8,8,-7,3,1,-4,-3,-6,8,-8,6,3,4,0,-3,7],
-	[-8,7,-6,0,1,-8,-1,-1],
-	[0,-9,3,-3,9,0,3,3,0,9,-3,3,-9,0,-3,-3],
-	[-3,-8,3,-8,3,-3,8,-3,8,3,3,3,3,8,-3,8,-3,3,-8,3,-8,-3,-3,-3],
-	[-8,-1,6,-8,8,-2,-4,3],
-	[-8,-6,-4,-1,0,-8,4,-1,8,-6,6,6,-6,6],
-	[0,-8,7,0,0,8,-7,0]
-]
-
 func _team_ink(enemy: bool) -> Color:
 	if accessible:return Color("#ffb548") if enemy else Color("#73dcff")
 	return DANGER if enemy else TEAL
 
 func role_icon(code: String,p: Vector2,r: float,c: Color) -> void:
 	var role:=Kit.badge(code)
-	var shape: Array=SIGILS[role]
-	var path:=PackedVector2Array()
-	for j in range(0,shape.size(),2):
-		path.append(p+Vector2(shape[j],shape[j+1])*r/8.)
-	draw_colored_polygon(path,c)
-	if role==3:
-		for j in path.size():path[j].x+=r*.87
-		draw_colored_polygon(path,c)
-	elif role==6:
-		draw_circle(p+Vector2(.07,.47)*r,.47*r,c,true,-1,true)
+	var size:=Vector2.ONE*roundf(2*r)
+	draw_texture_rect_region(Pixels.sheet("seals"),Rect2((p-size*.5).round(),size),Rect2(15*role,0,15,15),c)
 
 func crest(code: String,p: Vector2,r: float,enemy: bool,highlight:=false) -> void:
 	var color:=_team_ink(enemy)
@@ -459,12 +465,12 @@ func _effects() -> void:
 		if kind in ["land","guard"]:
 			fx.cell(q,FX.Ground.RIPPLE,TEAL if kind=="guard" else DANGER,fade,fade)
 			if kind=="guard":
-				fx.burst(FX.Spark.WARD,world+Vector3.UP*.35,1.35,.48*fade)
+				fx.burst(FX.Spark.WARD,world+Vector3.UP*.35,1.35,.48*fade,0.,1.-fade)
 				_float_text("护卫拦截",anchor-Vector2(0,105+age*2),19,TEAL)
 		elif kind=="shield":
-			fx.burst(FX.Spark.WARD,world+Vector3.UP*.31,1.35,.51*fade)
+			fx.burst(FX.Spark.WARD,world+Vector3.UP*.31,1.35,.51*fade,0.,1.-fade)
 		elif kind=="heal":
-			fx.burst(FX.Spark.HEAL,world+Vector3.UP*(.51+age*.032),1.03,.71*fade)
+			fx.burst(FX.Spark.HEAL,world+Vector3.UP*(.51+age*.032),1.03,.71*fade,0.,1.-fade)
 			if show_numbers and "+" in e.msg:
 				_float_text("+"+e.msg.get_slice("+",1),anchor-Vector2(0,74+age*2),17,Color("#9bffbe",fade))
 		elif kind=="hit":

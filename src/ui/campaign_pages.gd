@@ -7,29 +7,28 @@ const DB=preload("res://src/core/chapter.gd")
 const NODES=["风口驿道","分岔路","路边歇脚","灰栈桥腹地","炼油场悬赏","渡口营地","关税石像"]
 const CAPTIONS=["前哨","岔路","事件","腹地","精英","营地","首领"]
 const GILT=Color("#c39d5c")
-const PANEL=Color("#0f2330f7")
-const EDGE=Color("#49616a")
+const PANEL=Color("#191e38fa")
+const EDGE=Color("#596183")
 var state: Dictionary
 var journey
 
 func panel_box(x: float,y: float,w: float,h: float,c:=PANEL) -> void:
 	var box:=Rect2(x,y,w,h)
-	draw_rect(Rect2(x+3,y+6,w,h),Color("#030c1466"))
-	wash(box,c.lightened(.022),c.darkened(.14))
-	rim(box,EDGE)
-	for end_x in [x,x+w-30]:
-		rule(end_x,y,30,GOLD)
-		rule(end_x,y+h-1,30,GILT)
-	for end_x in [x,x+w-1]:
-		rect(end_x,y,1,12,GILT)
-		rect(end_x,y+h-12,1,12,GILT)
+	chip(Rect2(x+4,y+6,w,h),Color("#07071999"),5.)
+	chip(box,EDGE,5.)
+	chip(box.grow(-2),c,4.)
+	for u in [x+6,x+w-25]:
+		rect(u,y,19,2,GOLD)
+		rect(u,y+h-2,19,2,GILT)
+		for v in [y+4,y+h-8]:
+			rect(u if u==x+6 else u+15,v,4,4,GILT)
 
 func heading(s: String,x: float,y: float,size:=26) -> void:
 	diamond(x+6,y-size*0.36,5,GOLD)
 	tx(s,x+24,y,size,PAPER,-1,HORIZONTAL_ALIGNMENT_LEFT,2)
 
 func _banner(subtitle: String, in_field:=false) -> void:
-	wash(Rect2(0,0,1600,74),Color("#142936"),DEEP)
+	wash(Rect2(0,0,1600,74),Color("#252a48"),DEEP)
 	rule(0,73,1600,GILT)
 	flame(43,37)
 	tx("余烬远征",78,48,30,PAPER,135,HORIZONTAL_ALIGNMENT_LEFT,2)
@@ -485,192 +484,17 @@ func final_page() -> void:
 	tx(other,852,782,16,GOLD,412,END)
 
 # Vector pictograms use a 48-unit design square so shop, roster and loot share the same marks.
-func _stroke(values: Array,tint: Color,weight:=2.5) -> void:
-	var points:=PackedVector2Array()
-	for i in range(0,values.size(),2):
-		points.append(Vector2(values[i],values[i+1]))
-	draw_polyline(points,tint,weight,true)
-
-func insignia(id: String,p: Vector2,radius: float,c: Color) -> void:
-	draw_set_transform(sheet_origin+p*sheet_scale,0,Vector2.ONE*radius*sheet_scale/24.0)
-	var origin:=Vector2.ZERO
-	draw_circle(origin,24,DEEP)
-	draw_arc(origin,22,0,TAU,42,Color(c,0.54),1.4,true)
-	var variant:="" if not id.begins_with("U") or id.length()!=4 else id.right(1)
-	if variant:id=id.left(3)
-	var role: String={
-		"E01":"U02","E02":"U03","E03":"U01","E04":"wing","E05":"U07","E06":"silent","E07":"I11",
-		"E08":"U10","E09":"U11","E10":"fang","E11":"I03","E12":"U08","E13":"wing","E14":"R14",
-		"E15":"I19","B01":"gate","B02":"U10","B02E":"U10","B03":"dragon",
-		"S01":"U06","S02":"U11","S03":"U08","S04":"U12"}.get(id,id)
-	match role:
-		"U01","I01","R08","R13":
-			_stroke([-13,-11,0,-16,13,-11,11,5,0,16,-11,5,-13,-11],c)
-			if id=="R13":
-				_stroke([-7,3,3,-7,-1,1,7,-3,-3,8],GOLD)
-			elif id=="R08":
-				_stroke([-7,3,-7,-4,7,-4,7,3],PAPER)
-				_stroke([-3,5,-3,0,3,0,3,5],PAPER)
-			elif id=="I01":
-				draw_circle(origin,6,c)
-				draw_circle(origin,3,DEEP)
-			else:
-				diamond(0,-1,7,c)
-		"U02","U05","I04":
-			_stroke([-8,4,7,-12,15,-14,12,-6,-4,9],c,3)
-			_stroke([-12,0,0,12],PAPER)
-			_stroke([-14,15,-6,7],PAPER,4)
-			if id=="I04":
-				diamond(9,9,4,DANGER)
-			elif id=="U05":
-				_stroke([-15,-14,-7,-12,14,10,10,14,-12,-7,-15,-14],PAPER,2)
-		"U03","U04","I06","R06":
-			_stroke([-15,1,14,1,7,-5],PAPER)
-			_stroke([14,1,7,7],PAPER)
-			_stroke([-11,-15,6,-8,8,1,6,9,-11,16,-11,-15],c)
-			if id!="U04":
-				_stroke([-5,12,-5,-12],c)
-			if id in ["R06","I06"]:
-				_stroke([-15,-5,4,-5],PAPER,2)
-				_stroke([-15,7,4,7],PAPER,2)
-		"U06":
-			for d in [-1,1]:
-				_stroke([0,15,6*d,7,6*d,-4,13*d,-10,13*d,-16],c)
-				_stroke([14*d,2,6*d,4,3*d,-13],c)
-			diamond(0,2,4,PAPER)
-		"U07","I16":
-			_stroke([-12,7,-11,-5,-6,-1,1,-16,5,-4,10,-8,13,6,5,14,-5,14,-12,7],c)
-			diamond(0,6,5,GOLD)
-		"U08":
-			_stroke([-12,0,7,-14,15,-4,-3,8],c,4)
-			draw_circle(Vector2(-7,7),9,c)
-			draw_circle(Vector2(-7,7),5,DEEP)
-			_stroke([0,9,12,14],PAPER,3)
-		"U10","R18":
-			_stroke([-14,9,-9,4,-8,-8,0,-14,8,-8,9,4,14,9,-14,9],c)
-			draw_circle(Vector2(0,13),3,PAPER)
-		"I03":
-			_stroke([-15,-10,-7,-15,0,-7,7,-15,15,-10,10,-4,10,12,-10,12,-10,-4,-15,-10],c)
-			_stroke([-5,-2,0,5,5,-2],PAPER)
-		"I08":
-			_stroke([-6,-15,6,-15,5,-6,14,6,9,14,-9,14,-14,6,-5,-6,-6,-15],c)
-			_stroke([-8,5,8,5],SKY,4)
-		"I11":
-			rect(-15,-9,30,22,c)
-			_stroke([-6,-9,-6,-14,6,-14,6,-9],c)
-			_stroke([0,-5,0,9],DEEP,4)
-			_stroke([-7,2,7,2],DEEP,4)
-		"I14":
-			for d in [-1,1]:
-				draw_arc(Vector2(d*6,d*5),8,0,TAU,24,c,3,true)
-			_stroke([-14,13,14,-13],PAPER)
-		"R02":
-			draw_arc(Vector2.ZERO,12,0,TAU,28,c,3,true)
-			_stroke([0,-12,0,12],c)
-			diamond(-6,-2,3,c)
-			diamond(6,2,3,PAPER)
-		"R05":
-			_stroke([-14,-9,-6,-1,0,-13,6,-1,14,-9,10,10,-10,10,-14,-9],c,3)
-			_stroke([-9,5,9,5],PAPER)
-		"R16":
-			_stroke([-15,-11,-2,-8,0,-5,2,-8,15,-11,15,10,3,12,0,15,-3,12,-15,10,-15,-11],c)
-			_stroke([0,-6,0,13],PAPER)
-		"R23":
-			draw_arc(Vector2.ZERO,14,0,TAU,28,c,3,true)
-			rim(Rect2(-5,-5,10,10),c,3)
-		"U09","I10","R09":
-			for i in 6:
-				var direction:=Vector2.RIGHT.rotated(i*PI/3)
-				draw_line(origin,direction*16,c,2.3,true)
-				for d in [-1,1]:draw_line(direction*9,direction*12+direction.orthogonal()*4*d,c,1.7,true)
-			diamond(0,0,5,DANGER if role=="R09" else GOLD if role=="I10" else SKY)
-		"U11","R12":
-			_stroke([-8,13,-8,6,-14,2,-14,-7,-7,-14,7,-14,14,-7,14,2,8,6,8,13,-8,13],c)
-			for sign_x in [-1,1]:
-				draw_circle(Vector2(sign_x*6,-2),3.4,PAPER)
-				rect(sign_x*3-1,8,2,5,c)
-			if role=="R12":_stroke([-8,-10,-11,-16,11,-16,8,-10],GOLD)
-		"U12","I19":
-			_stroke([-8,15,-1,-13],PAPER,3.2)
-			if role=="U12":
-				_stroke([-12,-12,2,-12,12,-7,16,4,9,-2,-3,-6,-12,-5],c,3)
-			else:
-				_stroke([-12,-15,-1,-10,12,-12,14,0,8,6,1,-3,-15,-7,-12,-15],c)
-		"I02":
-			_stroke([-6,-15,6,-15,11,-5,16,13,4,10,-1,15,-16,12,-11,-4,-6,-15],c)
-			_stroke([-5,-10,0,0,5,-10],PAPER)
-		"I05","I15":
-			_stroke([-13,14,5,-4],PAPER,4)
-			_stroke([0,-7,14,-15,12,-2,6,0,0,-7],c)
-			if role=="I15":_stroke([-5,-2,6,8],GOLD,4)
-		"I07","R21","R24":
-			draw_arc(origin,11,0,TAU,28,c,3,true)
-			for i in 8:
-				var d:=Vector2.RIGHT.rotated(i*PI/4.0)
-				draw_line(d*10,d*16,c,4 if role=="I07" else 2,true)
-			if role=="R21":draw_arc(origin,5,0,TAU,16,PAPER,2,true)
-			elif role=="R24":_stroke([-8,8,-2,-2,8,-8,2,2,-8,8],GOLD)
-		"I09","R15":
-			draw_arc(Vector2(-4,4),9,.5,TAU,26,c,3,true)
-			_stroke([3,9,10,6,10,-8],c)
-			if role=="I09":
-				diamond(10,-11,5,DANGER)
-				_stroke([1,-14,4,-11],GOLD)
-			else:_stroke([-13,-6,10,-12,14,-7,5,0],PAPER)
-		"I12":
-			_stroke([-14,9,-6,3,2,-12,15,-8,9,6,0,13,-14,13,-14,9],c)
-			_stroke([-2,-7,13,-1,-1,9],PAPER)
-		"I13":
-			_stroke([-11,-14,3,-14,4,0,15,5,15,10,-11,10,-11,-14],c)
-			for i in 4:diamond(i*7-9,13,2.6,GOLD)
-		"I17":
-			_stroke([-11,15,-11,-16],PAPER,3.2)
-			_stroke([-10,-12,3,-15,14,-11,8,-5,13,2,0,-1,-10,3],c)
-		"I18","R03":
-			_stroke([0,-15,10,2,9,9,3,14,-4,14,-10,7,-9,1,0,-15],c)
-			diamond(0,5,5,DANGER)
-			if role=="R03":_stroke([-14,4,-10,14,10,14,14,4],GOLD)
-		"I20","R04":
-			_stroke([-11,-14,11,-14,-9,13,9,13,-11,-14],c)
-			_stroke([-6,11,0,5,6,11],GOLD)
-			if role=="I20":_stroke([-13,-5,-15,5,15,5,13,-5],PAPER,1.7)
-		"R01","R20":
-			rim(Rect2(-15,-10,30,21),c,2.5)
-			_stroke([-14,-9,0,2,14,-9],PAPER)
-			diamond(0,3,5,DANGER if role=="R01" else GOLD)
-		"R07","R17":
-			_stroke([-7,-15,7,-15,4,-14,4,-5,13,8,9,14,-10,14,-13,8,-4,-5,-4,-14],c)
-			_stroke([-8,4,8,4],SKY)
-			if role=="R07":
-				draw_circle(Vector2(-3,8),3,GOLD)
-				draw_circle(Vector2(2,-5),2,DANGER)
-		"R10","silent":
-			_stroke([-14,6,-10,3,-8,-9,0,-14,8,-9,10,3,14,6,-14,6],c)
-			_stroke([-14,13,13,-13],DANGER if role=="silent" else GOLD,3)
-		"R11":
-			_stroke([-7,-15,7,-15,11,-7,7,15,-7,15,-11,-7,-7,-15],c)
-			_stroke([-5,-4,5,-4,0,-4,0,7],PAPER)
-		"R14","gate":
-			_stroke([-14,13,-14,-13,-8,-13,-8,-8,-3,-8,-3,-14,3,-14,3,-8,9,-8,9,-13,14,-13,14,13,6,13,6,2,0,-2,-6,2,-6,13,-14,13],c)
-			if role=="R14":diamond(0,8,4,DANGER)
-		"R19":
-			_stroke([-10,14,5,-3,-4,-11,-12,-6,8,9,15,0,4,-9],c,4)
-		"R22":
-			for i in [-1,0,1]:_stroke([-15,7*i+1,-6,7*i-3,6,7*i+1,14,7*i-2],c if i else PAPER)
-		"R25":
-			_stroke([-15,10,-8,-11,6,-12,14,-3,10,9,-8,9,-15,10],c)
-			_stroke([-7,-9,0,8,6,-10,8,9],GOLD)
-		"wing","dragon","fang":
-			for d in [-1,1]:
-				_stroke([0,12,5*d,-6,16*d,-14,12*d,0,6*d,11,0,12],c)
-				if role=="dragon":_stroke([0,11,2*d,-9,7*d,-16],GOLD)
-			if role=="fang":diamond(0,0,6,PAPER)
-		_:diamond(0,0,10,c)
-	if variant:
-		draw_circle(Vector2(15,14),8,DEEP)
-		if variant=="A":diamond(15,14,6,GOLD)
-		else:_stroke([9,11,15,17,21,11],TEAL,3.5)
-	elif id!=role:
-		var count:=2 if id=="B02E" else 1
-		for i in count:diamond(14+i*5,-15+i*6,3,DANGER if id[0]=="E" else GOLD)
-	draw_set_transform(sheet_origin,0,Vector2.ONE*sheet_scale)
+func insignia(id:String,p:Vector2,radius:float,c:Color) -> void:
+	cartouche(p,radius,c)
+	if id in DB.ITEMS or id in DB.RELICS:
+		glyph((20 if id in DB.RELICS else 0)+int(id.substr(1))-1,p,radius*.96)
+	elif id in Folio.BOOK:
+		# A directly cropped neutral pose keeps small roster icons crisp.
+		var entry:Dictionary=Folio.BOOK[id]
+		var rest:Array=entry.rest
+		var start:=Vector2(Folio.cell(entry.row)*Folio.CELL)
+		var area:=Rect2(start+Vector2(Folio.FOOT)+Vector2(rest[0],-rest[1]),Vector2(rest[2]-rest[0]+1,rest[3]+rest[1]+1))
+		var half:=area.size*radius*.94/maxf(area.size.x,area.size.y)
+		draw_texture_rect_region(Pixels.sheet("company"),Rect2((p-half).round(),(half*2).round()),area)
+	else:
+		glyph(47,p,radius*.96)
