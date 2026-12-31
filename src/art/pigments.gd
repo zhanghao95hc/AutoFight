@@ -31,7 +31,7 @@ func bridge(z: float,w: float) -> void:
 		st.set_uv2(Vector2(5.,1.02))
 		st.add_vertex(Vector3((uv.x-.5)*w,.044,z+(uv.y-.5)*.153))
 
-func bake(parent: Node3D) -> void:
+func bake(parent: Node3D,region:String) -> void:
 	if not scenery:
 		scenery=ShaderMaterial.new()
 		scenery.shader=preload("res://assets/field/scenery.gdshader")
@@ -46,3 +46,18 @@ func bake(parent: Node3D) -> void:
 	geo.material_override=tile_mat
 	geo.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	parent.add_child(geo)
+	# A single plane beneath the raised tiles and water. No collision or picking.
+	var material:=ShaderMaterial.new()
+	material.shader=preload("res://assets/field/verge.gdshader")
+	material.set_shader_parameter("atlas",Kit.sheet("verge"))
+	material.set_shader_parameter("district",{"M03":Vector2.RIGHT,"M04":Vector2.DOWN,"M05":Vector2.ONE}.get(region,Vector2.ZERO))
+	material.set_shader_parameter("shift",Vector2(68,-53) if region=="M02" else Vector2.ZERO)
+	var ground:=PlaneMesh.new()
+	ground.size=Vector2(72,60)
+	ground.material=material
+	var apron:=MeshInstance3D.new()
+	apron.name="Verge"
+	apron.mesh=ground
+	apron.position.y=-.195
+	apron.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	parent.add_child(apron)

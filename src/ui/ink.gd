@@ -17,6 +17,7 @@ const STORM := Color("#2b3459")
 const SKY := Color("#83cffa")
 const MID := HORIZONTAL_ALIGNMENT_CENTER
 const END := HORIZONTAL_ALIGNMENT_RIGHT
+enum Mark { OUTPOST, FORK, LETTER, BATTLE, BOUNTY, CAMP, KEEP, PARTY, LOCK, UNLOCK, ROLL, CHEST }
 var regular := SystemFont.new()
 var strong := SystemFont.new()
 var serif := SystemFont.new()
@@ -54,6 +55,16 @@ func wash(r: Rect2,a: Color,b: Color,horizontal:=false) -> void:
 func glyph(index:int,p:Vector2,r:float,tint:=Color.WHITE) -> void:
 	var region:=Rect2(32*(index%9),32*floori(index/9.),32,32)
 	draw_texture_rect_region(Pixels.sheet("icons"),Rect2((p-Vector2.ONE*r).round(),Vector2.ONE*roundf(r*2)),region,tint)
+
+func mark(index:int,p:Vector2,r:float,tint:=Color.WHITE) -> void:
+	var region:=Rect2(24*(index%6),24*floori(index/6.),24,24)
+	draw_texture_rect_region(Pixels.sheet("waymarks"),Rect2((p-Vector2.ONE*r).round(),Vector2.ONE*roundf(r*2)),region,tint)
+
+# Custom-painted controls and standard buttons share the same pointer space.
+func register_hit(id:String,r:Rect2) -> bool:
+	var hit:=Rect2(sheet_origin+r.position*sheet_scale,r.size*sheet_scale)
+	buttons[id]=hit
+	return hit.has_point(game.cursor)
 
 func coin(p: Vector2,r: float,c:=GOLD) -> void:
 	glyph(45,p,r*1.26,Color.WHITE if c==GOLD else c)
@@ -128,21 +139,27 @@ func _wrap_lines(s: String,w: float,pt: int) -> PackedStringArray:
 			while i<s.length() and s[i] in "0123456789.%":
 				ch+=s[i]
 				i+=1
+			if i+1<s.length() and s[i]==" " and s[i+1] in "秒格层次份颗":
+				ch+=s.substr(i,2)
+				i+=2
 		if i<s.length() and s[i] in "。！？，；、」）" and ch!="\n":
 			ch+=s[i]
 			i+=1
 		if ch=="\n" or (part and regular.get_string_size(part+ch,HORIZONTAL_ALIGNMENT_LEFT,-1,_size_pt(pt)).x>w):
 			lines.append(part)
 			part=""
-			if ch=="\n":continue
+			if ch=="\n" or ch==" ":continue
 		part+=ch
-	# Avoid orphaning a short suffix at the bottom of a card.
-	if part.length() in [1,2] and not lines.is_empty() and lines[-1].length()>7:
+	# Keep a final measure or a stranded character with its clause on narrow cards.
+	var short_tail:=part.length()<=2 or (part.length()<=6 and part.get_slice(" ",0).is_valid_float())
+	if short_tail and part and not lines.is_empty() and lines[-1].length()>7 and not s.contains("\n"):
 		var last:=lines[-1]
-		var stop:=maxi(last.rfind("，"),last.rfind("。"))
-		if stop>2 and stop+1<last.length() and last.length()-stop<9 and regular.get_string_size(last.substr(stop+1)+part,HORIZONTAL_ALIGNMENT_LEFT,-1,_size_pt(pt)).x<=w:
-			lines[-1]=last.left(stop+1)
-			part=last.substr(stop+1)+part
+		var cut:=maxi(maxi(last.rfind("，"),last.rfind("。"))+1,last.rfind("并"))
+		if cut>3 and cut<last.length():
+			var tail:=last.substr(cut)+part
+			if regular.get_string_size(tail,HORIZONTAL_ALIGNMENT_LEFT,-1,_size_pt(pt)).x<=w:
+				lines[-1]=last.left(cut)
+				part=tail
 	lines.append(part)
 	return lines
 
@@ -173,15 +190,12 @@ func diamond(x: float,y: float,size: float,c: Color) -> void:
 	var p:=Vector2(x,y)
 	draw_colored_polygon(PackedVector2Array([p+Vector2.UP*size,p+Vector2.RIGHT*size,p+Vector2.DOWN*size,p+Vector2.LEFT*size]),c)
 
-func button(id: String,x: float,y: float,w: float,h: float,s: String,kind := 0,pt := 17,enabled := true) -> void:
+func button(id: String,x: float,y: float,w: float,h: float,s: String,kind := 0,pt := 17,enabled := true,icon := -1) -> void:
 	var h1:=minf(h+(3 if h<36 else 6),h*ui_percent/100.0) if sheet_scale==1 else h
 	y+=(h-h1)/2
 	h=h1
 	var r := Rect2(x,y,w,h)
-	var hit:=Rect2(sheet_origin+r.position*sheet_scale,r.size*sheet_scale)
-	if enabled:
-		buttons[id]=hit
-	var hot: bool=enabled and hit.has_point(game.cursor)
+	var hot: bool=enabled and register_hit(id,r)
 	var bg: Color=[STORM,Color("#1c4854"),GOLD,Color("#1e253f")][kind]
 	var edge: Color=[Color("#6c7898"),TEAL,Color("#ffe4a5"),RULE][kind]
 	var fg: Color=[PAPER,TEAL,DEEP,DIM][kind]
@@ -204,7 +218,7 @@ func button(id: String,x: float,y: float,w: float,h: float,s: String,kind := 0,p
 	rect(x+cut,y+h-6,w-cut*2,4,lower)
 	if action:
 		rect(x+3,y+h-10,w-6,4,Color("#f2a44c"))
-		if w>148 and w-55>_size_pt(pt)*s.length():
+		if icon<0 and w>148 and w-55>_size_pt(pt)*s.length():
 			for side in [-1,1]:
 				var cx:float=x+w/2+side*(w/2-18-3*focus(id))
 				for k in 3:
@@ -212,7 +226,12 @@ func button(id: String,x: float,y: float,w: float,h: float,s: String,kind := 0,p
 	elif lit or hot:
 		var length:=w-12 if lit else (w-12)*focus(id)
 		rect(x+(w-length)/2,y+h-5,length,3,TEAL if lit else GOLD)
-	tx(s,x+5,y+h/2+_size_pt(pt)*.365,pt,fg,w-10,MID,1 if kind in [1,2] else 0)
+	var offset:=0.
+	if icon>=0:
+		var radius:=minf(16.,h*.32)
+		offset=radius*2+10
+		mark(icon,Vector2(x+radius+10,y+h*.5-1),radius,Color.WHITE if enabled else DULL)
+	tx(s,x+5+offset,y+h/2+_size_pt(pt)*.365,pt,fg,w-10-offset,MID,1 if kind in [1,2] else 0)
 
 func action_at(p: Vector2) -> String:
 	for id in buttons:

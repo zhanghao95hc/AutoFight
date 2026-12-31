@@ -171,32 +171,48 @@ func _statistics() -> void:
 	_arrows(rows.size(),9,740)
 
 func _prize_info() -> void:
-	var choices: Array=state.forge if game.page=="forge" else state.candidates[state.node]
-	var id: String=choices[game.report_id]
-	var relic: bool=id in DB.RELICS
-	var items: Array=state.relics if relic else journey.equipment().map(func(e):return e.item)
-	_window("对照战利品","左侧为候选，右侧为已获得的同类物品。关闭后再作选择。")
-	insignia(id,Vector2(367,346),59,GOLD)
-	tx(DB.name_of(id),452,353,27,PAPER,300,HORIZONTAL_ALIGNMENT_LEFT,2)
-	wrap_text(game.profile.info(id)[1],292,467,413,19,PAPER,31)
+	var choices:Array=state.forge if game.page=="forge" else state.candidates[state.node]
+	var id:String=choices[game.report_id]
+	var relic:=id in DB.RELICS
+	var hue:=GOLD if relic else _team_ink(false)
+	var items:Array=state.relics if relic else journey.equipment().map(func(e):return e.item)
+	_window("对照战利品","查看候选效果与已有物品，关闭后再作选择。")
+	chip(Rect2(286,262,415,504),NIGHT)
+	wash(Rect2(289,265,409,206),Color(hue,.11),Color(hue,0))
+	rect(296,262,395,2,hue)
+	tx("候选",303,298,16,hue,88,0,1)
+	_prize_badge(id,Vector2(493,354),hue)
+	tx(DB.name_of(id),300,470,26,PAPER,388,MID,2)
+	wrap_text(game.profile.info(id)[1],309,513,370,18,PAPER,27,4)
+	rule(309,621,370)
 	if relic:
-		tx("生效范围    全队",292,603,17,TEAL)
+		tx("全队生效    ·    "+DB.RELICS[id][2],309,658,17,hue,370)
+		tx(Voices.fit(id),309,695,16,PAPER,370)
 	else:
-		var available: Array=[]
+		var available:Array=[]
 		for u in journey.front():
 			if id not in u.gear and u.gear.size()<2:available.append(DB.title(u))
-		wrap_text("上阵可直接穿戴    "+"、".join(available) if available else "上阵团员需先腾出可用装备槽。",292,587,403,16,TEAL,24)
-	if id in items:
-		tx("已拥有同名物品",292,709,17,GOLD)
-	if items.is_empty():tx("尚未获得同类物品",810,352,20,DIM)
-	var start: int=game.page_offset*5
-	for i in mini(items.size()-start,5):
-		var code: String=items[start+i]
-		var y:=267+i*91
-		insignia(code,Vector2(790,y+30),27,TEAL)
-		tx(DB.name_of(code),838,y+19,18,GOLD,458)
-		wrap_text(game.profile.info(code)[1],838,y+48,465,15,DIM,23)
-	_arrows(items.size(),5,732)
+		tx("上阵可直接穿戴" if available else "上阵团员需先调整装备",309,658,17,hue,370)
+		if available:wrap_text("、".join(available),309,692,370,16,PAPER,23,3)
+	tx("已持有的"+("遗物" if relic else "装备")+"   ·   "+str(items.size()),736,279,18,PAPER,312,0,1)
+	if id in items:tx("已拥有同名物品",1065,279,16,GOLD,245,END)
+	if items.is_empty():
+		mark(Mark.CHEST,Vector2(1014,457),36)
+		tx("尚未获得同类物品",737,544,19,DIM,557,MID)
+		return
+	# A long relic needs three lines at 130% font and interface scale.
+	var limit:=4
+	var start:int=game.page_offset*limit
+	for i in mini(items.size()-start,limit):
+		var code:String=items[start+i]
+		var y:=296+i*107
+		wash(Rect2(730,y,584,104),Color(STORM,.82),Color(STORM,.12),true)
+		item_icon(code,Vector2(776,y+51),31)
+		tx(DB.name_of(code),828,y+26,18,hue,468,0,1)
+		wrap_text(game.profile.info(code)[1],828,y+51,470,15,PAPER,23,3)
+	if items.size()>limit:
+		tx("%d / %d"%[game.page_offset+1,ceili(float(items.size())/limit)],738,760,16,DIM,184)
+	_arrows(items.size(),limit,734)
 
 func _arrows(count: int,limit: int,y: int) -> void:
 	var p: int=mini(game.page_offset,maxi(0,ceili(count/float(limit))-1))

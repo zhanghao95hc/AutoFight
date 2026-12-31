@@ -84,6 +84,9 @@ func check_view(view,id:String) -> void:
 
 func run() -> void:
 	sprites("icons",32,9,6,DB.ITEMS.size()+DB.RELICS.size())
+	sprites("waymarks",24,6,2,12)
+	sprites("landmarks",418,3,3,9)
+	expect(Kit.sheet("verge").get_size()==Vector2(1536,1024),"four terrain backgrounds")
 	sprites("seals",15,9,1,9)
 	sprites("tiles",32,3,3,9)
 	sprites("scenery",64,4,20,0)

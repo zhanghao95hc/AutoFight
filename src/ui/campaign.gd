@@ -1,6 +1,7 @@
 extends "res://src/ui/journal.gd"
 
 func _draw() -> void:
+	scouted_cell=Grid.NONE
 	ui_percent=game.profile.prefs.scale
 	font_percent=game.profile.prefs.font
 	accessible=game.profile.prefs.colors
@@ -39,7 +40,11 @@ func _draw() -> void:
 			_banner(DB.TITLES[region-1]+"  /  "+data[0]+"  ·  "+DB.MAPS[data[1]],true)
 			var compact: bool=get_window().size.x<1440 or ui_percent>=120
 			if game.phase=="ready":
-				if game.details_open and (not compact or game.drawer!="hint"):
+				var offer:=_hover_offer()
+				if offer>=0:
+					_offer_detail(offer)
+					_prepare_actions()
+				elif game.details_open and (not compact or game.drawer!="hint"):
 					_prepare_panel()
 				else:
 					button("panel",1251,110,318,53,"展开团员详情",1)
@@ -75,7 +80,7 @@ func _draw() -> void:
 	if game.notice_sec>0 and not game.overlay and game.page=="map":
 		rect(546,817,938,48,DEEP)
 		tx(game.notice,546,849,18,GOLD,938,MID)
-	if game.notice_sec>0 and not game.overlay and game.page=="field" and game.phase=="ready":
+	if game.notice_sec>0 and not game.overlay and game.page=="field" and game.phase=="ready" and not game.drag_trade and not game.drag_id:
 		rect(319,537,577,46,DEEP)
 		tx(game.notice,319,567,18,GOLD,577,MID)
 	var hit:=action_at(game.cursor)
@@ -298,16 +303,27 @@ func _prepare_panel() -> void:
 			if mirror:
 				button("mirror",X+164,675,154,37,"优先复制",1 if state.mirror==spec.id else 3,15)
 	else:
-		tx("战场情报",X,465,21,GOLD)
-		wrap_text(journey.encounter()[6],X,507,W,18,PAPER,30,4)
+		mark(Mark.BATTLE,Vector2(X+18,456),17)
+		tx("战场情报",X+48,465,21,GOLD)
+		wrap_text(Voices.fork(state.act,state.node,journey.encounter()[6]),X,509,W,18,PAPER,28,3)
 		var focus: int=game.plans.get(u.id,{}).get("focus",0)
+		var detail:=Rect2(X,590,W,119)
+		chip(detail,Color("#272439"))
+		rect(X,595,3,109,color)
 		if focus:
-			tx("初动目标    "+game.sim.unit(focus).title,X,630,17,DANGER)
+			var enemy_target=game.sim.unit(focus)
+			faceplate(enemy_target.code+enemy_target.branch if enemy_target.code+enemy_target.branch in Folio.BOOK else enemy_target.code,Vector2(X+35,625),23)
+			tx("初动目标    "+enemy_target.title,X+71,633,17,PAPER,W-84)
+		else:
+			tx("接敌后选择目标",X+18,633,17,PAPER,W-36)
 		var timing: Array=game.sim.hazards.ACTIONS.get(u.code,[])
 		var leads: Dictionary={"E02":100,"E03":60,"E04":40,"E05":80,"B01":80,"B02":80,"B02E":120,"B03":100}
 		var opening: int=timing[0] if timing else leads.get(code,0)
 		var cue: String="首招 %.1f 秒"%(opening*.05) if opening else "随接敌行动"
-		tx(cue+"   /   "+("首领技能" if code.begins_with("B") else "护卫可断突刺" if code=="E04" else "留意起手"),X,685,16,DIM,W)
+		tx(cue+"   /   "+("首领技能" if code.begins_with("B") else "护卫可断突刺" if code=="E04" else "留意起手"),X+18,685,16,DANGER,W-36)
+	_prepare_actions()
+
+func _prepare_actions() -> void:
 	rule(X,730,W)
 	button("bonds",X,746,151,42,"羁绊  %d"%journey.links().size(),0,17)
 	button("preview",X+163,746,155,42,"战术预览",1 if game.preview else 0)
@@ -346,87 +362,147 @@ func _order_buttons(u: Dictionary) -> void:
 	var key: String=hit.split(":")[1] if hit.begins_with("cmd:") else u.cmd
 	wrap_text(DB.ORDERS[key],X,585,W,16,DIM,22,2)
 
+# Keep the hover panel and drag source on exactly the same five fixed targets.
+func _offer_bounds(slot:int) -> Rect2:
+	return Rect2(25+slot*190,727,180,157)
+
+func _hover_offer() -> int:
+	if game.official or game.overlay or game.drag_trade or game.drag_id or game.carry_slot>=0 or game.troop_slot:return -1
+	for i in state.shop.size():
+		if state.shop[i] and _offer_bounds(i).has_point(game.cursor):return i
+	return -1
+
+func _reserve(u:Dictionary,x:int) -> void:
+	var id:="reserve:"+str(u.id)
+	var area:=Rect2(x,653,126,53)
+	var hot:=register_hit(id,area)
+	var tone:=_team_ink(false) if u.id==game.inspect_id else PAPER if hot else EDGE
+	chip(area,tone)
+	chip(area.grow(-2),Color("#1c4350") if u.id==game.inspect_id else STORM)
+	faceplate(u.code+u.branch,Vector2(x+26,680),21)
+	tx(DB.name_of(u.code) if u.star==1 else DB.PATHS[u.code][int(u.branch=="B")][0],x+51,680,16,PAPER,68,MID,1)
+	for j in u.star:diamond(x+85+(j-(u.star-1)*.5)*15,695,5,GOLD)
+
+func _offer_card(slot:int) -> void:
+	var area:=_offer_bounds(slot)
+	var x:=area.position.x
+	var id:String=state.shop[slot]
+	if not id:
+		chip(area,Color("#2d3450"))
+		chip(area.grow(-2),Color("#141a31"))
+		mark(Mark.LETTER,Vector2(x+90,788),22,Color("#8b89a6"))
+		tx("已招募",x,846,16,DULL,180,MID)
+		return
+	var action:="buy:"+str(slot)
+	var hot:=register_hit(action,area)
+	var glow:=focus(action)
+	var count:int=journey.copies(id).size()
+	var affordable:bool=state.gold>=3
+	var tone:=_team_ink(false) if count>=2 else GOLD if count else Color("#8fadd4")
+	var base:=Color("#1c494f") if count>=2 else Color("#4e3842") if count else Color("#27365b")
+	chip(area,PAPER if hot else tone if count else EDGE,6)
+	chip(area.grow(-2),NIGHT)
+	wash(Rect2(x+3,730,174,112),base.lightened(.12*glow),NIGHT)
+	rect(x+7,727,166,3,tone)
+	miniature(id,Vector2(x+48,775),39+2*glow,tone,false)
+	tx(DB.name_of(id),x+93,768,19,PAPER,79,0,1)
+	coin(Vector2(x+104,794),10)
+	tx("3 金",x+120,800,17,GOLD if affordable else DANGER,54,0,1)
+	role_icon(id,Vector2(x+24,829),10,tone)
+	tx(DB.ROLES[id],x+41,836,16,PAPER,128,MID)
+	rect(x+3,848,174,32,Color("#10162b"))
+	rule(x+8,847,164,Color(tone,.45))
+	if not affordable:
+		tx("还差 %d 金"%(3-state.gold),x+9,871,16,DANGER,162,MID,1)
+	elif count:
+		var detail:="已集齐" if count>=3 else "购入可进阶" if count==2 else "已有 1 份"
+		tx(detail,x+10,871,15,tone,98,MID,1)
+		for j in 3:
+			var cx:=x+121+j*19
+			diamond(cx,864,6,tone if count>j else DULL)
+			if count<=j:diamond(cx,864,3,NIGHT)
+	else:
+		skill_icon(id,"",Vector2(x+26,863),14,false)
+		tx(Roster.STATS[id][8],x+45,870,16,Skill.hue(id),120,MID)
+	if hot:rect(x+7,881,166,3,GOLD)
+
 func _market() -> void:
 	rect(0,641,1226,259,Color("#10132afc"))
 	rule(0,641,1226,GILT)
-	var bench: Array=journey.bench()
-	tx("待命  %s/8"%bench.size(),28,687,17,DIM)
+	var bench:Array=journey.bench()
+	tx("待命",20,674,16,DIM,90,MID)
+	tx("%s / 8"%bench.size(),20,698,16,TEAL if bench else DULL,90,MID,1)
 	for i in 8:
 		var x:=126+i*135
 		if i<bench.size():
-			var u: Dictionary=bench[i]
-			button("reserve:"+str(u.id),x,657,126,46,DB.title(u)+(" ★" if u.branch else ""),1 if u.id==game.inspect_id else 0,16)
+			_reserve(bench[i],x)
 		else:
-			rect(x,657,126,46,Color("#1c2240"))
-			rim(Rect2(x,657,126,46),RULE)
-			diamond(x+63,680,4,RULE)
-	rule(27,717,1170)
-	for i in 5:
-		var x:=27+i*189
-		var r:=Rect2(x,731,178,144)
-		var id: String=state.shop[i]
-		if not id:
-			draw_rect(r,Color("#181e34"))
-			rim(r,RULE)
-			tx("已招募",x,810,16,DULL,178,MID)
-			continue
-		var count: int=journey.copies(id).size()
-		var action:="buy:"+str(i)
-		var hot: bool=r.has_point(game.cursor)
-		buttons[action]=r
-		var accent:=TEAL if count>=2 else GOLD if count else Color("#75a8bc")
-		var shade:=Color("#37354e") if count else Color("#263250")
-		var glow:=focus(action)
-		wash(r,shade.lightened(.09*glow),Color("#161d34"))
-		rim(r,PAPER if hot else accent if count else RULE,1.8 if hot else 1.)
-		rect(x,731,178,3,accent)
-		miniature(id,Vector2(x+43,781),33+glow*2,accent)
-		tx(DB.name_of(id),x+85,773,19,PAPER,85,HORIZONTAL_ALIGNMENT_LEFT,1)
-		coin(Vector2(x+96,799),9,GOLD if state.gold>=3 else DANGER)
-		tx("3 金",x+112,805,17,GOLD if state.gold>=3 else DANGER,56,HORIZONTAL_ALIGNMENT_LEFT,1)
-		role_icon(id,Vector2(x+24,829),10,accent)
-		tx(DB.ROLES[id],x+40,836,16,PAPER,127,MID)
-		rule(x+9,845,160,Color(accent,.5))
-		if count:
-			tx("可进阶" if count>=2 else "已持有",x+13,868,16,accent,85)
-			for j in 3:
-				diamond(x+116+j*21,861,6,accent if count>j else DULL)
-				if count<=j:diamond(x+116+j*21,861,3,NIGHT)
-		else:
-			skill_icon(id,"",Vector2(x+26,860),13,false)
-			tx(Roster.STATS[id][8],x+45,867,16,Skill.hue(id),120,MID)
-	button("roll",976,731,220,48,"免费刷新" if state.free else "刷新    2 金",0,18)
-	button("lock",976,789,220,46,"已锁店   ·   解锁" if state.locked else "锁店至下一战",1 if state.locked else 0)
-	tx("招募悬赏   "+(DB.name_of(state.bounty) if state.bounty else "无"),976,864,16,GOLD,220,MID)
+			var target:=Rect2(x,653,126,53)
+			chip(target,_team_ink(false) if game.drag_id else RULE)
+			chip(target.grow(-1),Color("#1a3341") if game.drag_id else Color("#181e37"))
+			if game.drag_id:tx("下阵",x,686,16,TEAL,126,MID)
+			else:diamond(x+63,680,4,RULE)
+	rule(27,716,1170)
+	for i in 5:_offer_card(i)
+	button("roll",977,729,220,48,"免费刷新" if state.free else "刷新    2 金",0,18,true,Mark.ROLL)
+	button("lock",977,790,220,46,"已锁店   ·   解锁" if state.locked else "锁店至下一战",1 if state.locked else 0,17,true,Mark.LOCK if state.locked else Mark.UNLOCK)
+	tx("招募悬赏   "+(DB.name_of(state.bounty) if state.bounty else "无"),977,872,16,GOLD,220,MID)
+
+func _offer_detail(slot:int) -> void:
+	var code:String=state.shop[slot]
+	var stats:Array=Roster.STATS[code]
+	var copies:int=journey.copies(code).size()
+	var hue:=_team_ink(false)
+	wash(Rect2(1226,74,374,826),Color("#233759"),DEEP)
+	rect(1226,74,1,826,GILT)
+	mark(Mark.LETTER,Vector2(X+18,114),16)
+	tx("招募预览",X+47,121,19,GOLD,155,0,1)
+	coin(Vector2(X+241,114),12)
+	tx("3 金",X+264,121,18,GOLD,54,0,1)
+	rule(X,145,W)
+	miniature(code,Vector2(X+68,228),63,hue,false)
+	tx(DB.name_of(code),X+155,215,26,PAPER,W-159,0,1)
+	tx(DB.ROLES[code],X+155,259,18,hue,W-159)
+	tx(Voices.line(code),X,322,16,DIM,W,MID)
+	rule(X,343,W)
+	skill_icon(code,"",Vector2(X+20,380),18)
+	tx(stats[8],X+54,388,19,Skill.hue(code),153,0,1)
+	tx("射程 %d"%stats[5],X+211,387,16,DIM,W-211,END)
+	wrap_text(stats[9],X,427,W,16,PAPER,24,3)
+	var lines:=Advice.shop(journey,slot)
+	chip(Rect2(X,517,W,192),Color("#161d35"))
+	rect(X+5,517,W-10,2,GILT)
+	var label:="已集齐三份" if copies>=3 else "购入可进阶" if copies==2 else "同名一星  %d / 3"%copies
+	tx(label,X+15,555,17,hue,W-30,0,1)
+	tx(Advice.cost(journey,3),X+15,597,17,GOLD if state.gold>=3 else DANGER,W-30,0,1)
+	wrap_text(lines[1],X+15,648,W-30,16,PAPER,24,3)
 
 func _shop_forecast() -> void:
 	var hit:=action_at(game.cursor)
-	var lines: Array=[]
-	var cell: String=Grid.label(game.hover_cell) if game.hover_cell!=Grid.NONE else ""
-	if hit=="roll":
+	var lines:Array=[]
+	var cell:String=Grid.label(game.hover_cell) if game.hover_cell!=Grid.NONE else ""
+	if game.drag_trade and game.market_slot>=0:
+		lines=Advice.shop(journey,game.market_slot,cell)
+	elif game.drag_trade and game.troop_slot and cell:
+		var u:Dictionary=journey.find(game.troop_slot)
+		lines=[DB.title(u)+"   →   "+cell,Advice.placement(journey,u.code,cell,u.id) if journey.legal_cell(cell) else "只能布阵在第 6～8 行"]
+	elif hit=="roll":
 		lines=[("免费刷新" if state.free else "刷新 2 金")+"   /   "+Advice.cost(journey,0 if state.free else 2),"重抽整排，会取消锁定。招募悬赏只在免费新店保底。"]
 	elif hit=="lock":
 		lines=["锁店不花金币，空位也会保留。","锁定后，招募悬赏将顺延到下次免费新店。"]
-	elif hit.begins_with("buy:") or game.market_slot>=0:
-		var k: int=game.market_slot if game.market_slot>=0 else int(hit.get_slice(":",1))
-		if state.shop[k]:
-			lines=Advice.shop(journey,k,cell if game.drag_trade else "")
-			if not game.drag_trade:
-				var row: Array=Roster.STATS[state.shop[k]]
-				lines.append(row[8]+"   ·   "+row[9])
-				lines.append(Voices.line(state.shop[k]))
-	elif game.troop_slot and game.drag_trade and cell:
-		var u: Dictionary=journey.find(game.troop_slot)
-		lines=[DB.title(u)+"   →   "+cell,Advice.placement(journey,u.code,cell,u.id) if journey.legal_cell(cell) else "只能布阵在第 6～8 行"]
 	elif hit=="bounty":
 		lines=["招募悬赏免费指定，下一间免费新店首格保底。","付费刷新不会触发保底。锁店时顺延。"]
-	if lines:
-		var top:=131 if game.drag_trade else (444 if lines.size()==4 else 480 if lines.size()>2 else 542)
-		panel_box(321,top,658,184 if lines.size()==4 else 148 if lines.size()>2 else 86)
-		if lines.size()>2:wrap_text(lines[2],343,top+102,612,15,DIM,23,2)
-		if lines.size()==4:tx(lines[3],343,top+163,17,TEAL,616)
-		tx(lines[0],343,top+34,17,GOLD,615)
-		tx(lines[1],343,top+65,16,PAPER,615)
+	if not lines:return
+	if game.drag_trade:
+		# Keep both the destination and its neighbours visible during the drop.
+		chip(Rect2(23,650,1178,59),Color("#1b2d44"))
+		tx(lines[0],43,687,17,GOLD,592,0,1)
+		rect(651,663,1,32,EDGE)
+		tx(lines[1],674,687,17,PAPER,506)
+	else:
+		panel_box(321,542,658,86)
+		tx(lines[0],343,576,17,GOLD,615)
+		tx(lines[1],343,607,16,PAPER,615)
 
 func _guide(compact: bool) -> void:
 	if compact and game.drawer!="hint":

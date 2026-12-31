@@ -21,6 +21,8 @@ func inspect_fx(label: String) -> void:
 	verify(fx.sprites.visible_instance_count==fx.impacts and fx.impacts<=128,label+" transient batch")
 	verify(fx.assist==g.profile.prefs.colors and fx.calm==g.profile.prefs.calm,label+" presentation preferences")
 	verify(g.table.land.get_node_or_null("PaintedGround")!=null,label+" terrain material")
+	var ground=g.table.land.get_node_or_null("Verge")
+	verify(ground!=null and ground.position.y<-.08 and ground.mesh.material.get_shader_parameter("atlas")!=null,label+" illustrated ground below water")
 	if g.sim.alive(g.selected):
 		verify(fx.focus_ring.visible and fx.focus_ring.position.distance_to(g.table.pieces[g.selected].position)<.09,label+" grounded selection")
 	if g.phase=="ready":

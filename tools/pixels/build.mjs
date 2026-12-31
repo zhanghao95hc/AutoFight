@@ -3,6 +3,7 @@ import './country.mjs';
 import './effects.mjs';
 import './skills.mjs';
 import './icons.mjs';
+import './waymarks.mjs';
 import {Page} from './ink.mjs';
 import {getSheets,tables,heroes,region} from './atlas.mjs';
 import {W,H,X,Y,COUNT,COLS,prepare,animate} from './choreo.mjs';

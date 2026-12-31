@@ -38,6 +38,20 @@ func vista(id: String,shade:=.78) -> void:
 	landscape(id,Rect2(0,0,1600,900))
 	wash(Rect2(0,0,1600,900),Color(DEEP,shade-.08),Color(DEEP,.96))
 
+func company_art(index:int,box:Rect2,preview:=false) -> void:
+	var sheet:=painting("contracts")
+	var band:=sheet.get_size()/Vector2(1,3)
+	# Exclude the thin horizontal seams between illustrations.
+	var src:=Rect2(Vector2(0,band.y*index),band).grow(-3)
+	if preview:
+		src.size.x=band.x*.33
+		src.size.y=src.size.x*box.size.y/box.size.x
+		src.position.y+=(band.y-src.size.y)*.48
+	draw_texture_rect_region(sheet,box,src)
+	if preview:return
+	wash(Rect2(box.position,Vector2(box.size.x*.53,box.size.y)),Color("#0b1024f9"),Color("#0b102400"),true)
+	wash(Rect2(box.position.x,box.end.y-128,box.size.x,128),Color(DEEP,0),Color(DEEP,.72))
+
 func cinders(x: float,y: float,w: float,h: float) -> void:
 	for i in 32:
 		var dy:=fposmod(i*.173-motion_time*(.04+.003*(i%7)),1.)
@@ -60,11 +74,13 @@ func update_recruits(ids: Array) -> void:
 		RenderingServer.frame_post_draw.connect(view.set.bind("render_target_update_mode",SubViewport.UPDATE_DISABLED),CONNECT_ONE_SHOT)
 		recruits[code]=view
 
-func miniature(id: String,p: Vector2,r: float,c: Color) -> void:
-	cartouche(p,r,c)
+func miniature(id: String,p: Vector2,r: float,c: Color,frame:=true) -> void:
+	if frame:cartouche(p,r,c)
 	if recruits.has(id):
 		var half:=Vector2.ONE*r*1.22
-		draw_texture_rect(recruits[id].get_texture(),Rect2(p-half,half*2),false)
+		draw_texture_rect(recruits[id].get_texture(),Rect2((p-half).round(),(half*2).round()),false)
+	else:
+		faceplate(id,p,r)
 
 func cartouche(p:Vector2,r:float,c:Color) -> void:
 	var frame:=Rect2(p-Vector2.ONE*r,Vector2.ONE*2*r)

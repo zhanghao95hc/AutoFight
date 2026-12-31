@@ -18,7 +18,7 @@ func capture(label: String) -> void:
 		var area: Rect2=hud.buttons[id]
 		verify(Rect2(0,0,1600,900).encloses(area) and area.has_area(),label+" button "+id)
 	if label in ["title","company"]:
-		var key:="expedition" if label=="title" else "regions"
+		var key:="expedition" if label=="title" else "contracts"
 		verify(hud.paintings.has(key) and hud.paintings[key].get_width()>1200,"painting "+key)
 	if label in ["company","shop"]:
 		var entries: Array=hud.DB.STARTERS[0] if label=="company" else g.run.s.shop

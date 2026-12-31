@@ -2,6 +2,8 @@ extends Node3D
 
 const Forms = preload("res://src/art/forms.gd")
 const Grid = preload("res://src/core/grid.gd")
+const Backdrop=preload("res://src/art/backdrop.gd")
+const Prop=Backdrop.Prop
 const WOOD = ["#915638","#ac7044","#b37b52","#95603e","#774431"]
 const ROCK = ["#595e5b","#737265","#7d817a","#4d5859"]
 const SOD = ["#6f894d","#7c9852","#799354","#698651","#849754"]
@@ -10,7 +12,7 @@ var rng := RandomNumberGenerator.new()
 var forms := Forms.new()
 var pigment:=preload("res://src/art/pigments.gd").new()
 var glints: Node3D
-var decor:=preload("res://src/art/backdrop.gd").new()
+var decor:=Backdrop.new()
 var walls:Dictionary={}
 var skyline:Array[Node3D]=[]
 var last_turn:=-1
@@ -171,8 +173,6 @@ func build(grid: Grid) -> void:
 		add_child(band)
 		skyline.append(band)
 	if river:_water()
-	for side in [-1,1]:
-		forms.box(Vector3(0,-.82,side*15.),Vector3(72,1.25,28.01 if river else 30.01),Color("#4d2925") if hot else Color("#374653") if keep else Color("#526139"))
 	for y in 8:
 		for x in 10:
 			_tile(Vector2i(x,y),grid)
@@ -185,38 +185,43 @@ func build(grid: Grid) -> void:
 		var out:Vector3=[Vector3.BACK,Vector3.RIGHT,Vector3.FORWARD,Vector3.LEFT][i]
 		var radius:=4.+float(i%2)
 		var band:=skyline[i]
-		for j in 95:
+		for j in 64:
 			var x:=_r(-10.,10.)
 			var depth:=_r(2.7,9.)
 			if river and i%2==1 and absf(x)<1.55:continue
 			var pt:=out*(radius+depth)+across*x-Vector3.UP*.15
 			if keep:
-				decor.put(band,5 if hot else 4,pt,_r(1.,3.8),.19)
+				decor.put(band,Prop.BASALT if hot else Prop.STONES,pt,_r(1.,3.2),.17)
 			else:
-				decor.put(band,1 if j%8==0 else 0,pt,_r(1.25,3.6),.23 if depth<3. else .14)
+				decor.put(band,Prop.MAPLE if j%8==0 else Prop.FIR,pt,_r(1.25,3.6),.23 if depth<3. else .14)
 		for j in 15:
 			var x:=(j-7)*.92
 			if river and i%2==1 and absf(x)<1.3:continue
 			if absf(x)<1.2:continue
 			var pt:=out*(radius+1.)+across*x-Vector3.UP*.12
-			if keep:decor.put(band,13 if hot else 12,pt,1.1,.32)
-			else:decor.put(band,4 if j%2==0 else 14,pt,_r(.65,1.3))
+			if keep:
+				if j in [2,11]:decor.put(band,Prop.BASALT if hot else Prop.RUIN,pt,1.25,.31)
+			elif j%3==0:
+				decor.put(band,Prop.STONES if j%2==0 else 14,pt,_r(.65,1.3))
 		if i%2==1:
 			for sign_z in [-1,1]:
-				var landmark:=8 if river and i==1 and sign_z>0 else 9 if grid.map_id=="M03" else 10 if grid.map_id=="M04" else 11 if hot else 0
-				var depth:=2.2 if i==3 and landmark==9 else 1.6
-				if landmark==9 and sign_z>0:landmark=12
-				decor.put(band,landmark,out*(radius+depth)+across*(2.35*sign_z),2.14,.55)
+				var landmark:int={"M03":Prop.BELL,"M04":Prop.BOILER,"M05":Prop.FORGE}.get(grid.map_id,Prop.FIR)
+				if sign_z>0:
+					if keep:landmark=Prop.BASALT if hot else Prop.RUIN
+					elif river and i==1:landmark=8 # spinning windmill
+					else:landmark=Prop.MAPLE
+				var depth:=2.2 if i==3 and landmark==Prop.BELL else 1.72
+				decor.put(band,landmark,out*(radius+depth)+across*(2.35*sign_z),2.14,.40 if keep else .36)
 				decor.put(band,3 if sign_z<0 else 2,out*(radius+.53)+across*(3.18*sign_z),1.49,.64)
 				decor.put(band,7,out*(radius+.47)+across*(1.42*sign_z),.88,.64)
-			if not river:decor.put(band,17 if hot else 15 if keep else 16,out*(radius+1.05),1.45,.55)
-			if river:decor.put(band,16,out*(radius+1.05)+across*1.94,1.07,.55)
+			if not river and (keep or i==3):decor.put(band,17 if hot else 15 if keep else Prop.SIGN,out*(radius+1.05),1.32,.49)
+			if river and i==3:decor.put(band,Prop.SIGN,out*(radius+1.05)+across*1.94,1.16,.49)
 			if keep:
 				for j in [-3,-1,1,3]:
 					decor.put(band,19 if hot else 18,out*(radius+.34)+across*(j+.3),.89,.45)
 		elif not keep and not river:
 			decor.put(band,8,out*(radius+1.27)+across*2.35,2.18,.52)
-	pigment.bake(self)
+	pigment.bake(self,grid.map_id)
 	decor.bake()
 
 func expose_units(turn: int,sim,dt: float) -> void:

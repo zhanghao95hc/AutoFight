@@ -1,13 +1,17 @@
 extends RefCounted
 
-# Four separately culled borders share the same sheet and the same material.
+# Four separately culled borders share one material. Indices 0–19 use the
+# four-frame scenery sheet. 20–28 use the larger isolated landmark paintings.
+enum Prop { FIR=20, MAPLE, STONES, BELL, BOILER, FORGE, RUIN, BASALT, SIGN }
+const Kit=preload("res://src/art/field_kit.gd")
 # Each batch has a foot position, an authored size, illumination and phase.
 var material:=ShaderMaterial.new()
 var by_parent:Dictionary={}
 
 func _init() -> void:
 	material.shader=preload("res://assets/field/diorama.gdshader")
-	material.set_shader_parameter("atlas",preload("res://src/art/field_kit.gd").sheet("scenery"))
+	material.set_shader_parameter("atlas",Kit.sheet("scenery"))
+	material.set_shader_parameter("landmarks",Kit.sheet("landmarks"))
 
 func put(parent:Node3D,kind:int,origin:Vector3,height:float,light:=.35) -> void:
 	if not by_parent.has(parent):by_parent[parent]=[]
