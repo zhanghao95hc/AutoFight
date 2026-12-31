@@ -1,6 +1,6 @@
 # 《余烬远征》战场美术
 
-2026-12-31 · [GDD v1.5 §16](../../GDD.md#s16) · 02 战棋像素
+2026-12-31 · [GDD v1.6 §16](../../GDD.md#s16) · 02 战棋像素
 
 棋盘保留高度与正交相机。格心和命中判定来自模拟。角色、地表、景物、战斗特效、物品与职业徽记有项目内的原稿或绘制代码，以及游戏直接使用的像素图集。运行游戏无需 Node.js。未使用外部游戏的角色、截图、贴图或动作数据。
 
@@ -10,6 +10,7 @@
 |---|---|---|
 | [棋子](../pixels/company.png) | [原画](../../tools/pixels/masters)、[轮廓提取](../../tools/pixels/atlas.mjs)、[动作编排](../../tools/pixels/choreo.mjs) | 4080×3952，34 列、38 行，单格 120×104。35 个主体、24 个分支、破甲石像各有 21 个帧位，跨行排列。脚底坐标 (59,92)，武器端点逐帧登记在 [folio.gd](../../src/art/folio.gd) |
 | [命中与飞行](../pixels/sparks.png) | [effects.mjs](../../tools/pixels/effects.mjs) | 26 行，每行 6 帧，每格 48×48。行号匹配 [BoardFX.Spark](../../src/art/board_fx.gd)，同一批次独立选择变换、帧、敌我提示和透明度 |
+| [主动技能](../pixels/skills.png) | [skills.mjs](../../tools/pixels/skills.mjs) | 640×2176，34 行，每行 10 帧，单格 64×64。24 种技能图形、5 种聚能和 5 种弹道。战场与界面按 [技能索引](../../src/art/skills.gd) 取样 |
 | [地表](../pixels/tiles.png) | [country.mjs](../../tools/pixels/country.mjs) | 32×32 地块，草地、泥路、石板、铆接铁板、玄武岩、桥板和草丛。额外保留墙顶与水面的试样。游戏中水波、墙顶、高地与符阵有单独的立体结构 |
 | [地区景物](../pixels/scenery.png) | 同上 | 20 行，每行 4 个 64×64 单元。树木、旗帜、岩石、油桶、火盆、风车、钟楼、炉膛、砌墙、花草、税牌、风箱、雾带和熔岩。动态景物按 5 Hz 取帧，静态景物重复原画，低细节可停帧 |
 | [物品与通用图标](../pixels/icons.png) | [icons.mjs](../../tools/pixels/icons.mjs) | 单格 32×32，依次为 I01～I20、R01～R25 和九个界面符号。装备、遗物按编号取图，无关商店抽取顺序 |
@@ -23,6 +24,8 @@
 
 [像素笔刷与 PNG 编码](../../tools/pixels/ink.mjs) 使用整数坐标、分区色阶和透明背景。图集在 [field_kit.gd](../../src/art/field_kit.gd) 共用缓存。新检出直接解码源 PNG，导入资源可经 Godot 加载。主角使用 [不透明裁切](sprite.gdshader) 与[阵营底座](token.gdshader)。[动作](../../src/art/attack_pose.gd) 从模拟时间与已有事件静态求值，暂停、倒带和跳转均不另开动画计时器。底座、身体和弹道一起翻转或转向。受击闪光保护暗边。景物由 [backdrop.gd](../../src/art/backdrop.gd) 按四边分批，关卡的逻辑格和障碍不依赖它。
 
+普攻沿用 sparks.png。主动技能复用棋子原有的姿势原画，以脚底为支点调整蓄力与回收，施法时增加边缘亮线、底座内纹、武器端聚能和读条。两套图集在 [同一实例批次](impacts.gdshader) 绘制。前 26 行归通用图集，后 34 行归技能图集。技能身份取自施法者和动作，持续伤害不触发新的起手。同一范围技能优先显示主目标，其他落点缩小并降低亮度。
+
 地面 [预警](warnings.gdshader) 与 [选中](selection.gdshader) 直接按格内像素坐标计算。保留连片合并、边界符号、方向、危险优先级和深度。过场与场景插画见 [插画来源](../art/README.md)。
 
 ## 重建
@@ -32,8 +35,9 @@
 ```powershell
 node tools/pixels/build.mjs
 & 'E:\Godot_v471\Godot_v4.7.1-stable_win64_console.exe' --headless --path . --script res://tests/pixel_assets.gd
+& 'E:\Godot_v471\Godot_v4.7.1-stable_win64_console.exe' --headless --path . --script res://tests/skill_timing.gd
 ```
 
-版本管理需保留原画、六张输出 PNG、对应导入说明、绘制代码与生成的索引。生成器在棋子触及单元边界时中止。变更图集布局时须同步检查取样器、帧号和索引。实机复现见 [验证报告](../../tests/战棋像素重制.md)。
+版本管理需保留原画、七张输出 PNG、对应导入说明、绘制代码与生成的索引。生成器在棋子触及单元边界时中止。变更图集布局时须同步检查取样器、帧号和索引。实机复现见 [像素重制](../../tests/战棋像素重制.md) 和 [技能演出与界面](../../tests/技能演出与界面.md)。
 
 旧版的 sculpts.res、ground.png、impacts.png 与雕模工具作为 v1.4 历史素材保留。v1.5 的角色与地面、命中特效均已改用本页图集。

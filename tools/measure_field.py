@@ -1,4 +1,5 @@
 """Read Godot's per-actor colour masks, including props and weapons (T16)."""
+import argparse
 import json
 from pathlib import Path
 from statistics import median
@@ -50,6 +51,9 @@ def report(rows):
 
 
 if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--stage", choices=("px15", "px16"), default="px15")
+    ROOT = ROOT.parent / parser.parse_args().stage
     data = {name: measure(name, count) for name, count in SCENES.items()}
     result = {name: report([row]) for name, row in data.items()}
     result["crowd"] = report([v for k, v in data.items() if k.startswith("crowd")])

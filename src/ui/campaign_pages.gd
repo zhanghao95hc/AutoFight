@@ -139,7 +139,7 @@ func contract_page() -> void:
 		miniature(code,Vector2(x+76,374),58,hue)
 		tx(DB.name_of(code),x+158,362,28,PAPER,219,HORIZONTAL_ALIGNMENT_LEFT,1)
 		tx(DB.ROLES[code],x+158,401,18,hue,217)
-		insignia(code,Vector2(x+32,454),16,GOLD)
+		skill_icon(code,"",Vector2(x+32,454),19)
 		tx(Roster.STATS[code][8],x+60,461,19,GOLD,314)
 		wrap_text(Roster.STATS[code][9],x+21,493,359,16,PAPER,22,3)
 	tx("首店可以买两份盾卫契约，合成二星团员。" if not selected else "第一场悬赏保底为"+DB.name_of(DB.STARTERS[selected][0])+"，可在备战时改换悬赏。",184,591,18,TEAL)
@@ -489,12 +489,6 @@ func insignia(id:String,p:Vector2,radius:float,c:Color) -> void:
 	if id in DB.ITEMS or id in DB.RELICS:
 		glyph((20 if id in DB.RELICS else 0)+int(id.substr(1))-1,p,radius*.96)
 	elif id in Folio.BOOK:
-		# A directly cropped neutral pose keeps small roster icons crisp.
-		var entry:Dictionary=Folio.BOOK[id]
-		var rest:Array=entry.rest
-		var start:=Vector2(Folio.cell(entry.row)*Folio.CELL)
-		var area:=Rect2(start+Vector2(Folio.FOOT)+Vector2(rest[0],-rest[1]),Vector2(rest[2]-rest[0]+1,rest[3]+rest[1]+1))
-		var half:=area.size*radius*.94/maxf(area.size.x,area.size.y)
-		draw_texture_rect_region(Pixels.sheet("company"),Rect2((p-half).round(),(half*2).round()),area)
+		faceplate(id,p,radius*.94)
 	else:
 		glyph(47,p,radius*.96)

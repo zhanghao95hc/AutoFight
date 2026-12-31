@@ -1,6 +1,7 @@
 // Run from the project root: node tools/pixels/build.mjs
 import './country.mjs';
 import './effects.mjs';
+import './skills.mjs';
 import './icons.mjs';
 import {Page} from './ink.mjs';
 import {getSheets,tables,heroes,region} from './atlas.mjs';

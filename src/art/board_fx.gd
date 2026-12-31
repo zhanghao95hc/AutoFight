@@ -25,6 +25,8 @@ func _ready() -> void:
 	var sprite:=ShaderMaterial.new()
 	sprite.shader=preload("res://assets/field/impacts.gdshader")
 	sprite.set_shader_parameter("atlas",preload("res://src/art/field_kit.gd").sheet("sparks"))
+	sprite.set_shader_parameter("skills",preload("res://src/art/field_kit.gd").sheet("skills"))
+	sprite.set_shader_parameter("sheet_rows",Vector2(Spark.size(),preload("res://src/art/skills.gd").Art.size()))
 	sprites=_batch(QuadMesh.new(),sprite,DEPTHS)
 	var ring:=PlaneMesh.new()
 	ring.size=Vector2.ONE*1.18

@@ -79,10 +79,21 @@ func _side() -> void:
 	var seconds: float=(1500-b.tick)/20.0
 	tx("剩余  %02d:%02d"%[int(ceil(seconds)/60.0),ceili(seconds)%60],X,123,18,DANGER if seconds<=20 else DIM,W,END)
 	rule(X,145,W)
+	var actor=game.table.pieces[u.id]
+	var live:bool=game.phase=="battle" and u.hp>0 and not u.stopped and u.stun<=b.tick
+	var winding:bool=live and actor.wind>=0.
+	var released:bool=live and actor.release_age>=0. and actor.release_age<Skill.SPAN
+	var auto_hit:bool=live and not winding and not released and (u.act=="attack" or actor.swing_type=="attack" and game.sim_time-actor.last_swing<4.)
 	var color := _team_ink(u.enemy)
 	wash(Rect2(1227,146,373,88),Color(color,.13),Color(color,0),true)
 	_battle_badge(u,Vector2(X+27,191),color)
-	tx(u.title,X+70,194,26,PAPER,173,HORIZONTAL_ALIGNMENT_LEFT,1)
+	tx(u.title,X+73,189,26,PAPER,166,HORIZONTAL_ALIGNMENT_LEFT,1)
+	if winding or released or auto_hit:
+		var tone:=DIM if auto_hit else GOLD
+		var badge:=Rect2(X+242,161,76,32)
+		chip(badge,tone,4)
+		chip(badge.grow(-1.5),Color("#202a42") if auto_hit else Color("#503421"),3)
+		tx("普攻" if auto_hit else "蓄力" if winding else "释放" if actor.frame_index in [18,20] else "收势",X+244,183,16,tone,72,MID,1)
 	tx(("敌军" if u.enemy else "我方")+" · "+Kit.NAMES[Kit.badge(u.code)],X+70,221,15,color,136)
 	tx(Grid.label(u.pos)+"   "+Grid.NAMES[b.grid.at(u.pos)],X+201,221,16,DIM,117,END)
 	var s: int=u.shield()
@@ -96,7 +107,7 @@ func _side() -> void:
 		tx("%d / %d"%[u.mp,u.cap],X+53,304,17,SKY,94)
 		meter(X+150,294,168,8,float(u.mp)/u.cap,SKY)
 	else:
-		tx("敌方依据战斗时间行动",X,304,16,DIM)
+		tx("召唤单位  ·  自动行动" if u.derived else "敌方依据战斗时间行动",X,304,16,DIM)
 	var r: int=b.grid.radius(u.pos,u.reach)
 	var stats: Array=[u.atk,u.armor,r,"%.2f"%[u.period/20.0]]
 	for j in 4:
@@ -105,11 +116,28 @@ func _side() -> void:
 		tx(str(stats[j]),left,376,22,GOLD if j==2 and r>u.reach else PAPER,74,MID,1)
 		if j<3:
 			rect(left+77,332,1,44,RULE)
-	rule(X,396,W)
-	tx(Roster.STATS[u.code][8],X,431,20,GOLD,-1,HORIZONTAL_ALIGNMENT_LEFT,1)
-	tx("敌方行动" if u.enemy else "二星技能" if u.branch else "一星技能",X,430,15,DIM,W,END)
-	wrap_text(Roster.STATS[u.code][9],X,459,W,16,PAPER,21,3)
-	rule(X,508,W)
+	var hot_skill:=winding or released
+	var hue:=Skill.hue(u.code)
+	var box:=Rect2(X-8,391,W+16,120)
+	chip(box,Color(hue,.75) if hot_skill else RULE,5)
+	chip(box.grow(-1.5),Color("#181f37"),4)
+	wash(Rect2(X-6,393,W+12,45),Color(hue,.24 if hot_skill else .08),Color(hue,.0),true)
+	var wings:bool=released and u.code=="B03" and actor.swing_type=="wing"
+	skill_icon("wing" if wings else u.code,u.branch,Vector2(X+20,416),20)
+	var title:String="翼击" if wings else Roster.STATS[u.code][8]
+	tx(title,X+51,424,20,hue,120,HORIZONTAL_ALIGNMENT_LEFT,1)
+	var state_text:String="敌方行动" if u.enemy else "召唤能力" if u.derived else ["","一星技能","二星技能","三星技能"][clampi(u.star,1,3)]
+	if winding:
+		state_text="蓄力中" if actor.charge>0. else "还需 %.2f 秒"%maxf(0.,(u.due-game.sim_time)*.05)
+	elif released:state_text="技能释放" if actor.frame_index in [18,20] else "收势中"
+	tx(state_text,X+170,423,15,GOLD if hot_skill else DIM,146,END)
+	if winding:
+		meter(X+51,431,W-53,6,actor.wind,GOLD)
+	elif released:
+		rect(X+51,432,W-53,2,Color(hue,1.-actor.release_age/Skill.SPAN))
+	else:rule(X+51,432,W-53,RULE)
+	var description:String="挥翼扫击 2 格内的目标。\n命中后尝试击退 1 格。" if wings else Roster.STATS[u.code][9]
+	wrap_text(description,X,457,W,16,PAPER,21,3)
 	if ready:
 		_orders(u)
 	else:
@@ -180,16 +208,35 @@ func _report(u) -> void:
 		status=game.sim.action_title(u.act)
 		if game.sim.alive(u.target) and u.target!=u.id:
 			status+=" → "+game.sim.unit(u.target).title
+	elif game.table.pieces[u.id].release_age>=0.:
+		status="技能出手" if game.table.pieces[u.id].frame_index in [18,20] else "技能收势"
 	elif u.focus and game.sim.alive(u.focus):
 		status="锁定 "+game.sim.unit(u.focus).title
 	tx(status,X,622,17,GOLD,W)
+
+# Fold only consecutive victims of the same release in the four-line HUD.
+# The full log and the replay keep the unmodified, per-target events.
+static func volley(events:Array,i:int) -> Vector2i:
+	var last:Dictionary=events[i]
+	var begin:=i
+	var total:int=last.amount
+	while begin>0:
+		var e:Dictionary=events[begin-1]
+		if e.tick!=last.tick or e.key!="hit" or e.src!=last.src or e.skill!=last.skill or e.get("parent",0)!=last.get("parent",0):break
+		begin-=1
+		total+=e.amount
+	return Vector2i(i-begin+1,total)
 
 func _feed() -> void:
 	var b=game.sim
 	tx("战斗事件",X,681,18,GOLD,-1,HORIZONTAL_ALIGNMENT_LEFT,1)
 	tx("%.2f 秒"%(b.tick*0.05),X,681,16,DIM,W,END)
 	var count:=0
+	var skip:=0
 	for i in range(b.events.size()-1,-1,-1):
+		if skip>0:
+			skip-=1
+			continue
 		var e: Dictionary=b.events[i]
 		if e.key not in ["land","cast","hit","guard","cancel","shield","death","end","alert","lock","warning","avoid","control","heal"]:
 			continue
@@ -197,7 +244,21 @@ func _feed() -> void:
 			continue
 		tx("%.2f"%(e.tick*0.05),X,712+count*27,14,DIM,46)
 		var col:=GOLD if e.key in ["guard","cancel","end"] else DANGER if e.key in ["death","warning","alert","lock"] else TEAL if e.key in ["heal","shield","avoid"] else PAPER
-		tx(e.msg,X+51,712+count*27,15,col,W-51)
+		var special:bool=e.key in ["hit","shield","cast"] and e.skill in Skill.BADGE
+		if special:
+			var owner=b.unit(e.src)
+			var branch:String=owner.branch if owner else ""
+			skill_icon(e.skill,branch,Vector2(X+61,706+count*27),11,false)
+			var message:String=e.msg
+			if e.key=="hit" and owner:
+				var group:=volley(b.events,i)
+				if group.x>1:
+					skip=group.x-1
+					var name_text:String={"wing":"翼击","west":"钟摆","breath":"龙息","smash":"砸地"}.get(e.skill,b.action_title(e.skill))
+					message="%s·%s  %d 击  −%d"%[owner.title,name_text,group.x,group.y]
+			tx(message,X+76,712+count*27,15,GOLD if e.key=="cast" else PAPER,W-76)
+		else:
+			tx(e.msg,X+51,712+count*27,15,col,W-51)
 		count+=1
 		if count==4:
 			break

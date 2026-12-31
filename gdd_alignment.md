@@ -1,8 +1,8 @@
 # 《余烬远征》开发对照表
 
-设计基线为 [GDD v1.5](GDD.md)。本表记录实现和验证进度，所有玩法细节以 GDD 为准。
+设计基线为 [GDD v1.6](GDD.md)。本表记录实现和验证进度，所有玩法细节以 GDD 为准。
 
-**2026-12-31 当前状态**　P5 0.6.0 已推送至 [d35ebc5](https://github.com/zhanghao95hc/AutoFight/commit/d35ebc5660ba75abfefdc4f695b60dc1d573cca6)，见 [P5 阶段报告](tests/P5.md)。[第一轮界面与美术修订](tests/UIArt.md) 已推送至 [3aade8d](https://github.com/zhanghao95hc/AutoFight/commit/3aade8d401ae6fcef05a9d267648a51ffc8fcfa8)。第二轮 [战场辨识度与素材修订](tests/FieldArt.md) 已推送并核对 [c49d382](https://github.com/zhanghao95hc/AutoFight/commit/c49d3825dc1257b10f0edcaa8c058cfda830ae1c)。已按 [P6 方案](P6正式发行差距与开发优化方案.md) 实施 A～E，当前为 **本地 0.7.0 封闭测试候选**。详见 [阶段报告](tests/P6.md)与[发行清单](tests/P6-发行准备.md)。[先前战场重制](tests/正式棋子与战场重制.md) 已由 [e5f1eaf](https://github.com/zhanghao95hc/AutoFight/commit/e5f1eaf) 留存。当前源码采用 [02 战棋像素](tests/战棋像素重制.md)，未重新导出安装包。程序回归覆盖 T01～T17。首次玩家、回访及第二设备仍待验。日常游戏双击 [启动游戏.cmd](启动游戏.cmd)，独立空档计时用 [计时试玩.cmd](计时试玩.cmd)。
+**2026-12-31 当前状态**　P5 0.6.0 已推送至 [d35ebc5](https://github.com/zhanghao95hc/AutoFight/commit/d35ebc5660ba75abfefdc4f695b60dc1d573cca6)，见 [P5 阶段报告](tests/P5.md)。[第一轮界面与美术修订](tests/UIArt.md) 已推送至 [3aade8d](https://github.com/zhanghao95hc/AutoFight/commit/3aade8d401ae6fcef05a9d267648a51ffc8fcfa8)。第二轮 [战场辨识度与素材修订](tests/FieldArt.md) 已推送并核对 [c49d382](https://github.com/zhanghao95hc/AutoFight/commit/c49d3825dc1257b10f0edcaa8c058cfda830ae1c)。已按 [P6 方案](P6正式发行差距与开发优化方案.md) 实施 A～E，当前为 **本地 0.7.0 封闭测试候选**。详见 [阶段报告](tests/P6.md)与[发行清单](tests/P6-发行准备.md)。[先前战场重制](tests/正式棋子与战场重制.md) 已由 [e5f1eaf](https://github.com/zhanghao95hc/AutoFight/commit/e5f1eaf) 留存。[02 战棋像素](tests/战棋像素重制.md) 已推送至 [e713594](https://github.com/zhanghao95hc/AutoFight/commit/e713594153db1304b824e143bd1f181741d3140e)。当前在本地进一步调整 [技能演出与界面](tests/技能演出与界面.md)，未重新导出安装包。程序回归覆盖 T01～T17。首次玩家、回访及第二设备仍待验。日常游戏双击 [启动游戏.cmd](启动游戏.cmd)，独立空档计时用 [计时试玩.cmd](计时试玩.cmd)。
 
 **基线静态检查**　2026-12-29 已核对 v1.0 的章节链接、表格结构、内容编号、阵营与职业归属、编队引用、地图通行和出生格。按每幕两种岔路与打或跳过精英战，枚举 64 种战斗路线，核算战斗数、基础金币及必经奖励。另按公式复算灰栈桥的落点、护盾和生命。以上仅核对文档内部一致性，未运行战斗程序。
 
@@ -19,6 +19,14 @@
 | P6 封闭测试候选 | [开局](GDD.md#s02)、[首领](GDD.md#s13)、[构筑](GDD.md#s14)、[界面](GDD.md#s15)、[工程](GDD.md#s17) | T01～T17、V01～V10、W01～W06 | A～E 已开发，本机核验与真人、设备、发行分开登记 | [P6 报告](tests/P6.md) · [对照数据](tests/P6-metrics.json) |
 | P6 后战场重制 | [棋盘](GDD.md#s05)、[战场表现](GDD.md#s16)、[工程](GDD.md#s17) | T16、V05、V09、W02 相关场景 | 已接入远征、回看、试摆、进阶与图鉴。真人辨识、第二设备和本版耐久待验 | [重制报告](tests/正式棋子与战场重制.md) |
 | 全局 02 战棋像素 | [棋盘](GDD.md#s05)、[界面](GDD.md#s15)、[视听](GDD.md#s16)、[工程](GDD.md#s17) | T16、V05、V09、W02 相关场景 | 59 种外观、动作与弹道、五战场、整套界面、装备与遗物已接入。真人和低配机待验 | [实机与回归记录](tests/战棋像素重制.md) |
+| 技能演出与界面 | [界面](GDD.md#s15)、[视听 §16.2](GDD.md#s16)、[验收](GDD.md#s18) | T16、V05、V09、W02 相关场景 | 区分普攻与技能，延长技能释放姿势及主效果。招募、进阶和实战使用同一套技能图形 | [对照与验证](tests/技能演出与界面.md) |
+
+## 2026-12-31 · 技能演出与界面
+
+- **设计**　按用户要求更新 GDD v1.6 §16.2、T16、§19.1 与修订记录。分开规定技能的视觉时长和战斗判定时点。
+- **实现**　[动作](src/art/attack_pose.gd) 区分蓄力、命中停留和收势。[技能图集](assets/pixels/skills.png) 增加 34 行、340 个帧位。普攻保持短轨迹，群攻次要落点减弱。读条、技能卡和战斗摘要联动。
+- **程序与实机**　[时序](tests/skill_timing.gd) 覆盖 47 种配置。[同场对照](tests/skill_stage.gd) 比较 12 位团员的普攻和主动技能。前后 24 组起手记录、84 条状态、20 份事件摘要与 240 个采样点一致。720p 密集三帧去底座重叠为 0.13%，巨龙预警同刻为 1.45%，仍有局部遮挡。入口、回放、辅助选项、三次完整远征和性能结果见 [验证记录](tests/技能演出与界面.md)。
+- **真人**　去标签的辨识率和主观节奏待试玩。低配机、长时耐久及独立包需另验。
 
 ## 2026-12-31 · 02 战棋像素
 

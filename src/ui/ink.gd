@@ -248,3 +248,12 @@ func arrow(p: Vector2,q: Vector2,c: Color,dotted := false) -> void:
 		draw_line(p,end,Color("#0c22238e"),5,true)
 		draw_line(p,end,c,2.5,true)
 	draw_colored_polygon(PackedVector2Array([q,end+d.orthogonal()*5,end-d.orthogonal()*5]),c)
+# All compact character portraits use the board illustration, even before
+# a SubViewport is ready. Trim transparent margins around the neutral pose.
+func faceplate(id:String,p:Vector2,r:float) -> void:
+	var entry:Dictionary=Folio.BOOK[id]
+	var rest:Array=entry.rest
+	var start:=Vector2(Folio.cell(entry.row)*Folio.CELL)
+	var area:=Rect2(start+Vector2(Folio.FOOT)+Vector2(rest[0],-rest[1]),Vector2(rest[2]-rest[0]+1,rest[3]+rest[1]+1))
+	var half:=area.size*r/maxf(area.size.x,area.size.y)
+	draw_texture_rect_region(Pixels.sheet("company"),Rect2((p-half).round(),(half*2).round()),area)

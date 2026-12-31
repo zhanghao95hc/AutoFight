@@ -92,7 +92,9 @@ func film() -> void:
 func run() -> void:
 	var args:=OS.get_cmdline_user_args()
 	baseline="before" in args
-	var folder:="res://qa-output/px15/framesets" if "px15" in args else "res://qa-output/field-art/"+("before" if baseline else "after")
+	var folder:="res://qa-output/field-art/"+("before" if baseline else "after")
+	if "px15" in args:folder="res://qa-output/px15/framesets"
+	if "px16" in args:folder="res://qa-output/px16/framesets"
 	DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path(folder))
 	DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path("user://tests"))
 	out=folder+"/"+str(root.size.x)+("-assist-" if "assist" in args else "-")

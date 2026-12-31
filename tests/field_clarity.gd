@@ -59,7 +59,7 @@ func sample_view(label: String) -> void:
 	if "mask" in opt:await masks(label)
 
 func run() -> void:
-	var dir:="res://qa-output/px15/"
+	var dir:="res://qa-output/px16/" if "px16" in opt else "res://qa-output/px15/"
 	DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path(dir))
 	DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path("user://tests"))
 	out=dir+str(root.size.x)+("-assist-" if "assist" in opt else "-")
@@ -85,6 +85,14 @@ func run() -> void:
 		await press("review")
 		g.seek_review(105 if act==3 else 85)
 		await sample_view("warning"+str(act))
+		if act==3 and "wing" in opt:
+			g.seek_review(180)
+			for u in g.sim.units:
+				if u.code=="B03":g.selected=u.id
+			await frame()
+			var dragon=g.table.pieces[g.selected]
+			verify(dragon.swing_type=="wing" and dragon.frame_index==18,"wing release after seek")
+			await photo("wing")
 		await press("review_back")
 	await stress_board()
 	g.profile.prefs.slow=false

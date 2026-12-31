@@ -3,6 +3,7 @@ render_mode unshaded, cull_disabled, fog_disabled;
 uniform sampler2D atlas : source_color, filter_nearest, repeat_disable;
 uniform vec2 slots;
 instance uniform vec4 frame; // atlas cell, facing and reaction flash
+instance uniform vec4 channel = vec4(0.0);
 instance uniform float silhouette = 0.0;
 
 vec4 sample_ink(vec2 uv){
@@ -32,5 +33,12 @@ void fragment(){
 	float light=max(max(ink.r,ink.g),ink.b);
 	float flash=frame.w*smoothstep(.035,.52,light);
 	vec3 reacted=mix(ink.rgb*1.17,vec3(1.16,.81,.58),flash*.73);
+	// Small, directional highlights confined to existing paint. Keep the
+	// silhouette unchanged and leave the eye sockets and dark armour dark.
+	if(channel.w>.001){
+		float border=1.-min(texture(atlas,uv-vec2(2.,0.)/size).a,texture(atlas,uv-vec2(0.,2.)/size).a);
+		float rim=smoothstep(.022,.30,light)*(.05+border*.38);
+		reacted+=channel.rgb*rim*channel.w;
+	}
 	ALBEDO=silhouette>0.5 ? vec3(1.,0.,0.) : reacted;
 }

@@ -259,7 +259,7 @@ func _prepare_panel() -> void:
 	var stats: Array=Roster.STATS[code]
 	var color:=_team_ink(not spec and u.enemy)
 	wash(Rect2(1227,74,373,126),Color(color,.13),Color(color,0),true)
-	crest(code,Vector2(X+24,127),26,not spec and u.enemy,code.begins_with("B"))
+	framed_unit(code,spec.branch if spec else u.branch,Vector2(X+26,120),not spec and u.enemy,code.begins_with("B"))
 	tx(DB.title(spec) if spec else u.title,X+66,135,26,PAPER,188,HORIZONTAL_ALIGNMENT_LEFT,1)
 	tx(["","一星","二星","三星"][spec.star] if spec else ("精英" if u.elite else "敌军" if u.enemy else "镜像" if u.is_copy else "召唤"),X,134,17,GOLD,W,END)
 	var cell: String=Grid.label(u.pos) if u else "待命"
@@ -272,7 +272,8 @@ func _prepare_panel() -> void:
 		if i>0:rect(X-3+i*81,219,1,43,RULE)
 		tx(["生命","攻击","护甲","射程"][i],X+81*i,232,16,DIM,74,MID)
 		tx(str(row[i]),X+81*i,262,22,GOLD if i==3 and u and row[i]>u.reach else PAPER,74,MID,1)
-	tx(stats[8],X,303,20,GOLD,-1,MID,1)
+	skill_icon(code,spec.branch if spec else u.branch,Vector2(X+18,294),17)
+	tx(stats[8],X+45,302,19,Skill.hue(code),113,0,1)
 	if spec and code in ["U02","U03","U04","U07","U08","U09","U10"]:
 		button("hold",X+164,277,155,35,"蓄势 · 等多目标" if spec.hold else "满蓝施法",1 if spec.hold else 3,15)
 	wrap_text(stats[9],X,334,W,16,PAPER,22,2)
@@ -392,7 +393,8 @@ func _market() -> void:
 				diamond(x+116+j*21,861,6,accent if count>j else DULL)
 				if count<=j:diamond(x+116+j*21,861,3,NIGHT)
 		else:
-			tx(Roster.STATS[id][8],x+8,868,16,TEAL,162,MID)
+			skill_icon(id,"",Vector2(x+26,860),13,false)
+			tx(Roster.STATS[id][8],x+45,867,16,Skill.hue(id),120,MID)
 	button("roll",976,731,220,48,"免费刷新" if state.free else "刷新    2 金",0,18)
 	button("lock",976,789,220,46,"已锁店   ·   解锁" if state.locked else "锁店至下一战",1 if state.locked else 0)
 	tx("招募悬赏   "+(DB.name_of(state.bounty) if state.bounty else "无"),976,864,16,GOLD,220,MID)
@@ -506,9 +508,12 @@ func _inventory() -> void:
 		tx(Grid.label(p)+"   "+Grid.NAMES[ground]+"  "+tip,33,612,16,PAPER,220)
 
 func _battle_badge(u,p: Vector2,_c: Color) -> void:
-	crest(u.code,p,26,u.enemy,u.code.begins_with("B") or u.elite)
+	framed_unit(u.code,u.branch,p,u.enemy,u.code.begins_with("B") or u.elite)
 	if not u.enemy and not u.derived:
-		for j in u.star:diamond(p.x+13*(j-.5*(u.star-1)),p.y+27,5,GOLD)
+		for j in u.star:
+			var left:float=p.x+12*(j-.5*(u.star-1))
+			diamond(left,p.y+31,7,DEEP)
+			diamond(left,p.y+31,5,GOLD)
 
 func _legend(x: int,y: int) -> void:
 	draw_circle(Vector2(x,y),9,_team_ink(false),false,3.,true)
@@ -957,7 +962,8 @@ func _paths() -> void:
 	tx(summary,289,762,18,DANGER if links else TEAL)
 	if u.star==2:
 		panel_box(287,282,1024,421,STORM)
-		tx("三星   /   "+DB.title(u),337,375,30,GOLD)
+		framed_unit(u.code,u.branch,Vector2(369,365),false,false)
+		tx("三星   /   "+DB.title(u),427,375,30,GOLD)
 		wrap_text(DB.STARS[u.code],337,457,903,22,PAPER,31)
 		button("branch:"+u.branch,337,599,923,62,"合成三星   ·   保留当前分支",2,20)
 		return
@@ -967,7 +973,8 @@ func _paths() -> void:
 		panel_box(x,282,499,421,STORM)
 		portrait_or_icon(i,u.code+("A" if i==0 else "B"),Vector2(x+86,363),66,TEAL if i==0 else GOLD)
 		tx(path[0],x+181,375,30,PAPER,-1,HORIZONTAL_ALIGNMENT_LEFT,2)
-		tx(Advice.ROLES[u.code][i]+"   /   "+Roster.STATS[u.code][8],x+37,453,19,GOLD)
+		skill_icon(u.code,"A" if i==0 else "B",Vector2(x+53,447),19)
+		tx(Advice.ROLES[u.code][i]+"   /   "+Roster.STATS[u.code][8],x+86,453,19,GOLD,371)
 		wrap_text(path[1],x+37,497,419,19,PAPER,28,2)
 		tx(Voices.line(u.code,"A" if i==0 else "B"),x+36,570,16,TEAL,427)
 		button("branch:"+("A" if i==0 else "B"),x+37,599,425,62,"进阶为"+path[0],1,20)
