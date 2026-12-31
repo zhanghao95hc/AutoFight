@@ -28,6 +28,8 @@ var code:=""
 var branch:=""
 var tag_height:=0.
 var frame_index:=0
+var drawing:=0
+var calm:=false
 var pixel_size:=0.
 var page:Dictionary
 var tip:=Vector3.ZERO
@@ -57,7 +59,7 @@ func build(u) -> void:
 	add_child(base)
 	var rest:Array=page.rest
 	var height:=1.18 if boss else .82 if small else 1.02 if code=="E15" else .86
-	var width:=1.38 if boss else .9 if small else .94
+	var width:=1.38 if boss else .9 if small else 1.045 if code in ["U05","U08","E10"] else .94
 	pixel_size=minf(height/rest[1],width/(rest[2]-rest[0]+1.))
 	var card:=QuadMesh.new()
 	card.size=Vector2(Folio.CELL)*pixel_size
@@ -110,12 +112,15 @@ func pose(u,time:float,face:Vector3,t:float,_delta:float,active:bool,selected:bo
 	var aim:=Vector3(sin(facing),0,cos(facing)).dot(view.x)
 	side=signf(aim) if absf(aim)>.17 else (-1. if u.enemy else 1.)
 	frame_index=Motion.at(self,u,time,active,t)
+	drawing=Motion.drawing(self,u,time,active,t)
 	var current:Dictionary=Folio.BOOK.B01X if broken else page
 	var row:int=current.row
-	var flash:=.33 if time>=last_hit and time-last_hit<1.5 else .0
-	var cell:=Folio.cell(row,frame_index)
+	var flash:=(.13 if calm else .37)*(1.-smoothstep(.35,2.,time-last_hit)) if time>=last_hit else 0.
+	var cell:=Folio.cell(row,drawing)
 	sprite.set_instance_shader_parameter("frame",Vector4(cell.x,cell.y,side,flash))
 	var power:=smoothstep(0.,.64,wind) if wind>=0. else 1.-smoothstep(0.,6.,release_age) if release_age>=0. else 0.
+	if calm:power*=.38
+	base.set_instance_shader_parameter("fade",smoothstep(1.,9.,time-u.death) if u.death>=0 else 0.)
 	sprite.set_instance_shader_parameter("channel",Vector4(gleam.r,gleam.g,gleam.b,power))
 	base.set_instance_shader_parameter("inscription",Vector4(gleam.r,gleam.g,gleam.b,power))
 	# Both the drawn frame and its muzzle rotate about the registered sole.
@@ -125,6 +130,6 @@ func pose(u,time:float,face:Vector3,t:float,_delta:float,active:bool,selected:bo
 	var pose_axes:=view*Basis(Vector3.BACK,lean*side) if lean!=0. else view
 	sprite.basis=pose_axes
 	sprite.position=foot+(pose_axes.x*side*offset.x-pose_axes.y*offset.y)*pixel_size
-	var socket:Array=current.tip[frame_index]
+	var socket:Array=current.tip[drawing]
 	tip=foot+(pose_axes.x*side*socket[0]+pose_axes.y*socket[1])*pixel_size
 	tag_height=.12+(page.rest[1]+1)*pixel_size/maxf(.38,view.y.y)

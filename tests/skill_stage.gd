@@ -77,9 +77,11 @@ func stage(id:String,spell:bool) -> void:
 			var elapsed:float=g.sim_time
 			g.clock.paused=true
 			var pose:int=g.table.pieces[1].frame_index
+			var cel:int=g.table.pieces[1].drawing
 			var count:int=g.table.signals.impacts
 			await frame(.15)
 			verify(g.sim_time==elapsed and g.table.pieces[1].frame_index==pose and g.table.signals.impacts==count,"pause "+id)
+			verify(g.table.pieces[1].drawing==cel,"held drawing "+id)
 			g.clock.paused=false
 	var hits:=[]
 	for e in g.sim.events:

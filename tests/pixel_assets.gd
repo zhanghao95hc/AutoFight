@@ -7,6 +7,7 @@ const Book=preload("res://src/art/folio.gd")
 const FX=preload("res://src/art/board_fx.gd")
 const DB=preload("res://src/core/chapter.gd")
 const Portrait=preload("res://src/art/portrait.gd")
+const Skill=preload("res://src/art/skills.gd")
 var checks:=0
 var failed:=0
 
@@ -47,7 +48,7 @@ func check_view(view,id:String) -> void:
 			var sole:=Vector2(Book.FOOT)+Vector2(.5,.5)-Vector2(Book.CELL)*.5
 			var registered:Vector3=p.sprite.to_global(Vector3(sole.x*flip,-sole.y,0)*p.pixel_size)
 			expect(registered.is_equal_approx(Vector3.UP*.094+basis.z*.025),id+" sole")
-			var socket:Array=Book.BOOK[id].tip[p.frame_index]
+			var socket:Array=Book.BOOK[id].tip[p.drawing]
 			var displacement:Vector3=p.launch_point()-registered
 			expect(displacement.is_equal_approx((basis.x*flip*socket[0]+basis.y*socket[1])*p.pixel_size),id+" muzzle")
 	u.start=0
@@ -56,7 +57,31 @@ func check_view(view,id:String) -> void:
 		u.act=test[0]
 		p.pose(u,test[1],Vector3.ZERO,0.,.01,true,false)
 		expect(p.frame_index==test[2],id+" clock "+str(test))
+	u.act="walk"
+	var steps:={}
+	for t in 8:
+		p.pose(u,t,Vector3.RIGHT,0.,0.,true,false)
+		steps[p.drawing]=true
+	expect(steps.size()==8,id+" eight steps")
+	u.act=u.code
+	var drive_time:=4.5 if u.code in Skill.SHOTS else 7.5
+	for dir in [Vector3.RIGHT,Vector3.LEFT]:
+		p.pose(u,drive_time,dir,0.,0.,true,false)
+		var tip:Array=Book.BOOK[id].tip[27]
+		var socket:=Vector2(Book.FOOT)+Vector2(.5,.5)+Vector2(tip[0],-tip[1])-Vector2(Book.CELL)*.5
+		var muzzle:Vector3=p.sprite.to_global(Vector3(socket.x*p.side,-socket.y,0)*p.pixel_size)
+		expect(p.drawing==27 and p.launch_point().is_equal_approx(muzzle),id+" drive muzzle")
+		p.pose(u,drive_time+.75,dir,0.,0.,true,false)
+		if u.code in Skill.SHOTS:expect(p.drawing==20,id+" live shot")
+		p.pose(u,drive_time,dir,5.,.2,true,false)
+		expect(p.drawing==27 and p.launch_point().is_equal_approx(muzzle),id+" seek inside the windup")
 	u.act=""
+	p.last_swing=8
+	p.swing_type=u.code
+	p.pose(u,10.1,Vector3.ZERO,0.,0.,true,false)
+	expect(p.frame_index==20 and p.drawing==28,id+" full release to recoil")
+	p.last_swing=-100
+	p.swing_type=""
 	p.last_guard=10
 	p.pose(u,10.,Vector3.ZERO,0.,.01,true,false)
 	expect(p.frame_index==14,id+" guard")
@@ -79,6 +104,9 @@ func check_view(view,id:String) -> void:
 	u.death=35
 	p.pose(u,36.,Vector3.ZERO,0.,.01,true,false)
 	expect(p.visible and p.frame_index==17,id+" fall")
+	for t in 4:
+		p.pose(u,35.+2.25*t,Vector3.ZERO,0.,0.,true,false)
+		expect(p.visible and p.drawing==[17,30,31,32][t],id+" death phase "+str(t))
 	p.pose(u,44.,Vector3.ZERO,0.,.01,true,false)
 	expect(not p.visible,id+" removed")
 
@@ -102,6 +130,7 @@ func run() -> void:
 		expect(def.tip.size()==Book.COUNT and not rows.has(def.row),id+" index")
 		rows[def.row]=id
 		var poses:Dictionary={}
+		var gait:Dictionary={}
 		var rest_area:=0
 		for i in Book.COUNT:
 			var pixels:=actors.get_region(Rect2i(Book.cell(def.row,i)*size,size))
@@ -110,18 +139,21 @@ func run() -> void:
 			var tip:=Book.FOOT+Vector2i(def.tip[i][0],-def.tip[i][1])
 			expect(Rect2i(Vector2i.ZERO,size).has_point(tip),id+" tip "+str(i))
 			# A raised weapon can change the height a lot. Use opaque area to
-			# catch accidental scaling when registering the three main poses.
-			if i in [0,8,20]:
+			# catch accidental scaling when registering the four painted poses.
+			if i in [0,8,20,27]:
 				var area:=0
 				for y in range(bounds.position.y,bounds.end.y):
 					for x in range(bounds.position.x,bounds.end.x):
 						if pixels.get_pixel(x,y).a>.5:area+=1
 				if i==0:rest_area=area
 				else:expect(area>=rest_area*.70 and area<=rest_area*1.35,id+" pose area "+str(i))
-			if i in [0,8,10,11,13,17] or (id=="B03" and i==18):
+			if i in [3,4,5,6,23,24,25,26]:
+				gait[hash(pixels.get_data())]=true
+			if i in [0,8,10,11,13,17,27,30,31,32] or (id=="B03" and i==18):
 				var key:=hash(pixels.get_data())
 				expect(not poses.has(key),id+" repeated pose "+str(i))
 				poses[key]=i
+		if not id.begins_with("B"):expect(gait.size()==8,id+" distinct walk drawings")
 		if id!="B01X":check_view(view,id)
 	expect(rows.size()==60,"59 playable and opposing variants plus the broken gate")
 	view.queue_free()

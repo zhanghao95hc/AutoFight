@@ -1,6 +1,7 @@
 // Read original concept sheets without changing them. Find islands by their
 // transparency, not a uniform crop: a horn, a scythe or a boot can pass a grid line.
 import {execFileSync} from 'node:child_process';
+import {readFileSync} from 'node:fs';
 const ref=[[12,301,306,575],[345,302,597,578],[621,350,966,578],[965,299,1252,578],[1278,336,1619,579]];
 export const heroes=['U01','U04','U08','U09','U05'];
 export const tables=[
@@ -12,8 +13,8 @@ const file=name=>'tools/pixels/masters/'+name+'.png';
 const alphaMin=124;
 function read(name){
  const main=name==='reference';
- const w=main?1619:1448,h=main?971:1086;
- const data=execFileSync('ffmpeg',['-loglevel','error','-i',file(name),'-f','rawvideo','-pix_fmt','rgba','-'],{maxBuffer:10000000});
+ const png=readFileSync(file(name)),w=png.readUInt32BE(16),h=png.readUInt32BE(20);
+ const data=execFileSync('ffmpeg',['-loglevel','error','-i',file(name),'-f','rawvideo','-pix_fmt','rgba','-'],{maxBuffer:w*h*4+1024});
  if(data.length!==w*h*4)throw Error('Unexpected dimensions '+name+' '+data.length);
  const n=w*h,labels=new Uint16Array(n),stack=new Int32Array(n),pieces=[];
  let key=0;
@@ -31,14 +32,14 @@ function read(name){
   }
   if(size<24)continue;
   const x=ax/size,y=ay/size;
-  const slot=main?ref.findIndex(([l,t,r,b])=>x>=l&&x<r&&y>=t&&y<b):Math.floor(x/362)+Math.floor(y/362)*4;
+  const slot=main?ref.findIndex(([l,t,r,b])=>x>=l&&x<r&&y>=t&&y<b):Math.floor(x*4/w)+Math.floor(y*3/h)*4;
   pieces.push({key,size,left,right,top,foot,slot});
  }
  return {name,w,h,data,labels,pieces};
 }
 export function getSheets(){
  const sheets={};
- for(let id of ['reference',...[1,2,3,4,5].flatMap(i=>['','wind','cut'].map(x=>'t'+i+x))]){
+ for(let id of ['reference',...[1,2,3,4,5].flatMap(i=>['','wind','cut','drive'].map(x=>'t'+i+x))]){
   sheets[id]=read(id);
  }
  return sheets;

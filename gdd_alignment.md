@@ -2,7 +2,7 @@
 
 设计基线为 [GDD v1.6](GDD.md)。本表记录实现和验证进度，所有玩法细节以 GDD 为准。
 
-**2027-01-01 当前状态**　P5 0.6.0 已推送至 [d35ebc5](https://github.com/zhanghao95hc/AutoFight/commit/d35ebc5660ba75abfefdc4f695b60dc1d573cca6)，见 [P5 阶段报告](tests/P5.md)。[第一轮界面与美术修订](tests/UIArt.md) 已推送至 [3aade8d](https://github.com/zhanghao95hc/AutoFight/commit/3aade8d401ae6fcef05a9d267648a51ffc8fcfa8)。第二轮 [战场辨识度与素材修订](tests/FieldArt.md) 已推送并核对 [c49d382](https://github.com/zhanghao95hc/AutoFight/commit/c49d3825dc1257b10f0edcaa8c058cfda830ae1c)。已按 [P6 方案](P6正式发行差距与开发优化方案.md) 实施 A～E，当前为 **本地 0.7.0 封闭测试候选**。详见 [阶段报告](tests/P6.md)与[发行清单](tests/P6-发行准备.md)。[先前战场重制](tests/正式棋子与战场重制.md) 已由 [e5f1eaf](https://github.com/zhanghao95hc/AutoFight/commit/e5f1eaf) 留存。[02 战棋像素](tests/战棋像素重制.md) 已推送至 [e713594](https://github.com/zhanghao95hc/AutoFight/commit/e713594153db1304b824e143bd1f181741d3140e)。[技能演出与界面](tests/技能演出与界面.md) 已随 [25c918a](https://github.com/zhanghao95hc/AutoFight/commit/25c918a99fe2821a4e899329466c3461844b6705) 同步。最新的 [委托与战场美术](tests/委托与战场美术.md) 保存在本地源码中，未重新导出安装包。程序回归覆盖 T01～T17。首次玩家、回访及第二设备仍待验。日常游戏双击 [启动游戏.cmd](启动游戏.cmd)，独立空档计时用 [计时试玩.cmd](计时试玩.cmd)。
+**2027-01-01 当前状态**　P5 0.6.0 已推送至 [d35ebc5](https://github.com/zhanghao95hc/AutoFight/commit/d35ebc5660ba75abfefdc4f695b60dc1d573cca6)，见 [P5 阶段报告](tests/P5.md)。[第一轮界面与美术修订](tests/UIArt.md) 已推送至 [3aade8d](https://github.com/zhanghao95hc/AutoFight/commit/3aade8d401ae6fcef05a9d267648a51ffc8fcfa8)。第二轮 [战场辨识度与素材修订](tests/FieldArt.md) 已推送并核对 [c49d382](https://github.com/zhanghao95hc/AutoFight/commit/c49d3825dc1257b10f0edcaa8c058cfda830ae1c)。已按 [P6 方案](P6正式发行差距与开发优化方案.md) 实施 A～E，当前为 **本地 0.7.0 封闭测试候选**。详见 [阶段报告](tests/P6.md)与[发行清单](tests/P6-发行准备.md)。[先前战场重制](tests/正式棋子与战场重制.md) 已由 [e5f1eaf](https://github.com/zhanghao95hc/AutoFight/commit/e5f1eaf) 留存。[02 战棋像素](tests/战棋像素重制.md) 已推送至 [e713594](https://github.com/zhanghao95hc/AutoFight/commit/e713594153db1304b824e143bd1f181741d3140e)。[技能演出与界面](tests/技能演出与界面.md) 已随 [25c918a](https://github.com/zhanghao95hc/AutoFight/commit/25c918a99fe2821a4e899329466c3461844b6705) 同步。[委托与战场美术](tests/委托与战场美术.md) 已随 [c5fed01](https://github.com/zhanghao95hc/AutoFight/commit/c5fed01c213eea5d217307a250304ae5f0ab57a5) 同步。[棋子美术与动作](tests/棋子美术与动作.md) 已在本地源码中实现，未重新导出安装包。程序回归覆盖 T01～T17。首次玩家、回访及第二设备仍待验。日常游戏双击 [启动游戏.cmd](启动游戏.cmd)，独立空档计时用 [计时试玩.cmd](计时试玩.cmd)。
 
 **基线静态检查**　2026-12-29 已核对 v1.0 的章节链接、表格结构、内容编号、阵营与职业归属、编队引用、地图通行和出生格。按每幕两种岔路与打或跳过精英战，枚举 64 种战斗路线，核算战斗数、基础金币及必经奖励。另按公式复算灰栈桥的落点、护盾和生命。以上仅核对文档内部一致性，未运行战斗程序。
 
@@ -21,6 +21,14 @@
 | 全局 02 战棋像素 | [棋盘](GDD.md#s05)、[界面](GDD.md#s15)、[视听](GDD.md#s16)、[工程](GDD.md#s17) | T16、V05、V09、W02 相关场景 | 59 种外观、动作与弹道、五战场、整套界面、装备与遗物已接入。真人和低配机待验 | [实机与回归记录](tests/战棋像素重制.md) |
 | 技能演出与界面 | [界面](GDD.md#s15)、[视听 §16.2](GDD.md#s16)、[验收](GDD.md#s18) | T16、V05、V09、W02 相关场景 | 区分普攻与技能，延长技能释放姿势及主效果。招募、进阶和实战使用同一套技能图形 | [对照与验证](tests/技能演出与界面.md) |
 | 委托与战场美术 | [开局](GDD.md#s02)、[路线](GDD.md#s03)、[棋盘](GDD.md#s05)、[界面](GDD.md#s15)、[视听](GDD.md#s16) | T06、T16、T17 及 V04、V05、V09、W02 相关场景 | 三队插画、七站侦察、商店与待命区、战利品对照、五战场外围已更新。玩家辨识和其他设备待验 | [实机记录](tests/委托与战场美术.md) |
+| 棋子美术与动作 | [棋盘](GDD.md#s05)、[图鉴](GDD.md#s15)、[角色与动作](GDD.md#s16)、[性能](GDD.md#s17) | T16 及 V05、V09、W02 相关场景 | 关键姿势、步态、底座与图鉴预览已接入。实机自动输入及满场压力样本通过，玩家与低配机待验 | [动作与回归](tests/棋子美术与动作.md) |
+
+## 2027-01-01 · 棋子美术与动作
+
+- 设计沿用 GDD v1.6 §16.1～16.2 的战棋像素样板和 §17 的时钟边界。团员、进阶、敌军、首领和衍生物沿用原有编号。
+- 实现新增 5 张发力原画，按脚底和武器端点编排 60 行、每行 34 个帧位。图鉴可为已发现的角色单独播放动作、暂停、半速和单步。未修改模拟、版本或存档。
+- 程序与实机自动检查覆盖 59 套动作、24 场普攻和技能对照、5 个战斗时点、三种分辨率及 34 单位满场测试。改前改后事件记录一致。以 [复现记录](tests/棋子美术与动作.md) 为准。
+- 本轮未做真人盲测、第二设备、长时间耐久或发行包验证。上述样本只覆盖所列场景。
 
 ## 2027-01-01 · 委托与战场美术
 

@@ -2,6 +2,9 @@ extends RefCounted
 # Frame numbers follow the authored contact sheets in tools/pixels/build.mjs.
 # These beats are visual subdivisions of the action supplied by the simulation.
 const Skill=preload("res://src/art/skills.gd")
+const STRIDE=[3,23,4,24,5,25,6,26]
+const BREATH=[0,0,1,1,21,21,1,1,0,0,2,22,2,0,0,0]
+const FALL=[17,30,31,32]
 const TEMPO={
 	"U01":[.31,.83,6.5],"U02":[.29,.74,6.],"U03":[.36,.91,5.],
 	"U04":[.22,.94,6.],"U05":[.48,.77,4.5],"U06":[.33,.75,7.],
@@ -63,7 +66,7 @@ static func at(p,u,time:float,active:bool,ambient:float) -> int:
 			if p.code=="U02" and b and age>settle*.56:return 10
 			return 11
 		if age<settle:return 12
-	if not spell and age>=0. and age<span:
+	if not spell and age>=0. and age<span and u.act not in ["walk","leap"]:
 		if age<span*.31:return 10
 		if p.code=="U02" and b and age>span*.62:return 10
 		return 11 if age<span*.7 else 12
@@ -71,8 +74,45 @@ static func at(p,u,time:float,active:bool,ambient:float) -> int:
 	if time>=p.last_hit and time-p.last_hit<2.:return 13
 	if active and u.act=="walk":return 3+mini(3,int(elapsed*4.))
 	if active and u.act=="leap":return 16
-	var beat:=int((time*.05 if active else ambient)*6.+u.id*7.)
-	return 2 if beat%21==11 else 1 if beat%9<4 else 0
+	var rest:=_breath(u,time if active else ambient*20.)
+	return 1 if rest==21 else 2 if rest==22 else rest
+
+static func _breath(u,tick:float) -> int:
+	var pace:=.22 if u.code in ["U01","U08","U10","E15","B01","B03"] else .35 if u.code in ["U05","U12","E04","E10"] else .28
+	return BREATH[posmod(floori(tick*pace)+u.id*7,BREATH.size())]
+
+# Keep the action beat for the HUD. Sample the drawing inside that beat from
+# the same clock, including when a replay jumps directly into a release.
+static func drawing(p,u,time:float,active:bool,ambient:float) -> int:
+	var beat:int=p.frame_index
+	if p.victorious and beat in [1,15]:
+		return 33 if beat==15 and fmod(time,12.)<3. else beat
+	match beat:
+		0,1,2:
+			if active and u.star>=3 and time<3.:return 33
+			return _breath(u,time if active else ambient*20.)
+		3,4,5,6:
+			var progress:=clampf((time-u.start)/maxf(1.,u.due-u.start),0.,1.)
+			return STRIDE[mini(7,int(progress*8.))]
+		8,19:
+			# For bows the string is still fully drawn on the last tick
+			# before flight. Boss warnings use their own countdown.
+			if p.charge>0.:return 27 if p.charge>=.88 else beat
+			var flying:bool=u.code in Skill.SHOTS if beat==19 else u.reach>1
+			var remaining:float=u.due-time-(Skill.FLIGHT if flying else 0.)
+			if (beat==19 or flying) and remaining<=1.65:return 27
+		20:
+			var flight:=Skill.flight(u,time)
+			if flight>.55 or p.release_age>=1.8 or (p.release_age>=0. and u.code in Skill.SHOTS):return 28
+		12:
+			var age:float=time-maxi(p.cast_due if p.cast_due<=time else -100,p.last_swing)
+			var span:float=TEMPO[p.code][2]*(1.18 if p.branch=="A" else .88 if p.branch=="B" else 1.)
+			var end:=clampf(span*1.38+2.,8.,11.) if p.release_age>=0. else span
+			if age>=end*.86:return 29
+		17:
+			return FALL[clampi(int((time-u.death)*4./9.),0,3)]
+	return beat
+
 # Radians around the registered boot. Bells stay anchored to their frames.
 static func _drawback(p) -> float:
 	match p.code:

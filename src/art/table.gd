@@ -312,6 +312,7 @@ func update_pose(dt: float, time: float, active: bool, selected: int,
 		actor.position=base
 		face.y=0
 		actor.victorious=active and u.hp>0 and battle.outcome==("loss" if u.enemy else "win")
+		actor.calm=signals.calm
 		actor.pose(u,time,face,ambient,dt,active,selected==u.id)
 		if actor.visible and in_campaign and framing in ["prep","battle"]:
 			actor.scale*=Kit.ratio(u)

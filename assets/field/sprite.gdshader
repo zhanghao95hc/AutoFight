@@ -32,12 +32,14 @@ void fragment(){
 	}else if(ink.a<.5)discard;
 	float light=max(max(ink.r,ink.g),ink.b);
 	float flash=frame.w*smoothstep(.035,.52,light);
-	vec3 reacted=mix(ink.rgb*1.17,vec3(1.16,.81,.58),flash*.73);
+	// Cool the shadow at the feet. Keep a warm glint on raised steel.
+	vec3 dye=mix(vec3(1.20,1.16,1.13),vec3(1.04,1.08,1.23),smoothstep(.59,.91,p.y));
+	vec3 reacted=mix(ink.rgb*dye,vec3(1.16,.81,.58),flash*.73);
 	// Small, directional highlights confined to existing paint. Keep the
 	// silhouette unchanged and leave the eye sockets and dark armour dark.
 	if(channel.w>.001){
-		float border=1.-min(texture(atlas,uv-vec2(2.,0.)/size).a,texture(atlas,uv-vec2(0.,2.)/size).a);
-		float rim=smoothstep(.022,.30,light)*(.05+border*.38);
+		float border=1.-min(texture(atlas,uv+vec2(frame.z*2.,0.)/size).a,texture(atlas,uv-vec2(0.,2.)/size).a);
+		float rim=smoothstep(.026,.30,light)*(.035+border*.48);
 		reacted+=channel.rgb*rim*channel.w;
 	}
 	ALBEDO=silhouette>0.5 ? vec3(1.,0.,0.) : reacted;

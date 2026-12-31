@@ -1,6 +1,36 @@
 extends "res://src/ui/campaign_pages.gd"
 
 var miniatures: Array[Portrait]=[]
+const ACTIONS=["待机","行进","普攻","技能","受击","退场"]
+var showing_action:=false
+var actor_motion:=3
+var actor_tick:=0.
+var actor_playing:=true
+var actor_slow:=false
+
+func actor_action(arg:String) -> void:
+	if game.overlay!="atlas" or game.tab_index not in [0,1,4,5]:return
+	var id:String=game.profile.catalog[game.tab_index][game.atlas_index]
+	if not game.profile.found.has(id):return
+	match arg:
+		"open":
+			showing_action=true
+			actor_slow=false
+			actor_motion=3
+			actor_tick=0.
+			actor_playing=true
+		"play":actor_playing=not actor_playing
+		"speed":actor_slow=not actor_slow
+		"step":
+			actor_playing=false
+			actor_tick=fmod(floorf(actor_tick)+1.,Portrait.DURATIONS[actor_motion])
+		_:
+			if not arg.is_valid_int() or int(arg)<0 or int(arg)>=ACTIONS.size():return
+			if int(arg)==1 and id.begins_with("B"):return
+			actor_motion=int(arg)
+			actor_tick=0.
+			actor_playing=true
+	queue_redraw()
 
 func update_gallery(dt: float) -> void:
 	update_motion(dt,game.profile.prefs.calm)
@@ -17,6 +47,7 @@ func update_gallery(dt: float) -> void:
 	elif game.overlay=="merge" and "id" in game.pending:
 		var hero: Dictionary=game.run.find(game.pending.id)
 		if hero and hero.star==1:ids=[hero.code+"A",hero.code+"B"]
+	if game.overlay!="atlas" or ids.is_empty():showing_action=false
 	while miniatures.size()>ids.size():miniatures.pop_back().queue_free()
 	for i in ids.size():
 		if miniatures.size()==i:
@@ -24,7 +55,14 @@ func update_gallery(dt: float) -> void:
 			add_child(instance)
 			miniatures.append(instance)
 		miniatures[i].show_model(ids[i])
-		miniatures[i].pose(dt)
+		miniatures[i].figure.calm=game.profile.prefs.calm
+		var target:=Vector2i(510,510) if showing_action else Vector2i(300,300)
+		if miniatures[i].size!=target:miniatures[i].size=target
+		if showing_action:
+			if actor_playing:
+				actor_tick=fmod(actor_tick+dt*(10. if actor_slow else 20.),Portrait.DURATIONS[actor_motion])
+			miniatures[i].preview(actor_motion,actor_tick)
+		else:miniatures[i].pose(dt)
 
 func portrait_or_icon(idx: int,id: String,point: Vector2,radius: float,c: Color) -> void:
 	if idx>=miniatures.size() or miniatures[idx].code!=id:
@@ -89,6 +127,46 @@ func _range_option(id: String,label: String,x: int,y: int,wide:=false) -> void:
 	tx("%d%%"%v,x+262+off,y+37,21,GOLD,164,MID,1)
 	button("adjust:"+id+":"+str(step),x+428+off,y,70,55,"＋",0,21,v<(100 if wide else 130))
 
+func _actor_view(id:String) -> void:
+	var profile=game.profile
+	var info:Array=profile.info(id)
+	var enemy:=id.begins_with("E") or id.begins_with("B")
+	var color:=DANGER if enemy else TEAL
+	var boss:=id.begins_with("B")
+	panel_box(234,94,1132,715,Color("#161c32fc"))
+	tx("棋子动作",286,169,33,GOLD,236,0,2)
+	tx(id,545,167,18,DIM,110)
+	rule(644,158,419,Color(GILT,.46))
+	diamond(644,158,4,GILT)
+	button("close",1106,130,209,50,"‹ 返回图鉴")
+	var scene:=Rect2(286,205,526,518)
+	landscape("M05" if boss else "M03" if enemy else "camp",scene)
+	wash(scene,Color(DEEP,.25),Color(DEEP,.94))
+	draw_rect(scene,Color(GILT,.76),false,2)
+	for dx in [-1,1]:
+		for dy in [-1,1]:
+			var corner:=scene.get_center()+scene.size*.5*Vector2(dx,dy)
+			draw_line(corner,corner-Vector2(dx*24,0),GOLD,3)
+			draw_line(corner,corner-Vector2(0,dy*24),GOLD,3)
+			diamond(corner.x-dx*8,corner.y-dy*8,3,GOLD)
+	if miniatures.size() and miniatures[0].code==id:
+		draw_texture_rect(miniatures[0].get_texture(),Rect2(294,210,510,510),false)
+	tx(profile.title(id),855,257,35,PAPER,451,0,2)
+	tx(info[0],856,305,18,color,450)
+	wrap_text(info[1],856,353,448,17,PAPER,27,4)
+	rule(856,457,456)
+	for i in ACTIONS.size():
+		button("actor:"+str(i),856+(i%3)*156,486+68*floori(i/3.),144,54,ACTIONS[i],1 if i==actor_motion else 0,18,i!=1 or not boss)
+	button("actor:play",856,661,144,56,"暂停" if actor_playing else "播放",1)
+	button("actor:step",1012,661,144,56,"下一帧")
+	button("actor:speed",1168,661,144,56,"恢复常速" if actor_slow else "半速播放",1 if actor_slow else 0)
+	var ratio:float=actor_tick/Portrait.DURATIONS[actor_motion]
+	rect(286,749,526,5,RULE)
+	rect(286,749,526*ratio,5,GOLD)
+	diamond(286+526*ratio,751,6,GOLD)
+	tx(("循环预览" if actor_playing else "已暂停")+"   /   "+ACTIONS[actor_motion],856,760,16,DIM,231)
+	tx("%02d / %02d     %s"%[floori(actor_tick)+1,int(Portrait.DURATIONS[actor_motion]),"0.5×" if actor_slow else "1×"],1065,760,17,TEAL,247,END)
+
 func _atlas() -> void:
 	var p=game.profile
 	var tab: int=game.tab_index
@@ -106,8 +184,13 @@ func _atlas() -> void:
 			tx(guide[3],395,y+115,15,DIM,884)
 		return
 	var ids: Array=p.catalog[tab]
+	if showing_action and p.found.has(ids[game.atlas_index]):
+		_actor_view(ids[game.atlas_index])
+		return
 	var known:=ids.filter(func(k):return p.found.has(k)).size()
 	_window("远征图鉴","已见   %d / %d      ·      %s"%[known,ids.size(),p.HINTS[tab]])
+	if tab in [0,1,4,5] and p.found.has(ids[game.atlas_index]):
+		button("actor:open",970,131,200,47,"预览动作",1,18)
 	for i in p.CATEGORIES.size():
 		button("atlas_tab:%d"%i,286+173*i,251,162,47,p.CATEGORIES[i],1 if tab==i else 0)
 	for i in ids.size():
@@ -133,7 +216,9 @@ func _atlas() -> void:
 		tx(info[0],886,468,17,TEAL,398)
 		rule(886,486,395)
 		wrap_text(info[1],886,519,397,16,PAPER,24)
-		wrap_text(info[2],886,611,397,14,DIM,22)
+		if info[2].begins_with("基础生命"):
+			tx(info[2],886,611,14,DIM,397)
+		else:wrap_text(info[2],886,611,397,14,DIM,22)
 	else:
 		tx("未发现    /    "+code,889,398,24,GOLD)
 		wrap_text(p.HINTS[tab],889,455,375,18,DIM,30)

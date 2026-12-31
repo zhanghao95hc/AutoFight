@@ -47,7 +47,7 @@ func check(ok:bool,msg:String) -> void:
 		printerr("FAIL ",msg)
 
 func signature(p) -> Array:
-	return [p.frame_index,p.launch_point(),p.sprite.transform,p.side]
+	return [p.frame_index,p.drawing,p.launch_point(),p.sprite.transform,p.side]
 
 func place(v,t:float) -> void:
 	var p=v.figure

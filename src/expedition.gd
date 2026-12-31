@@ -453,6 +453,10 @@ func _focus(id: int) -> void:
 		selected=id
 
 func cancel() -> void:
+	if overlay=="atlas" and hud.showing_action:
+		hud.showing_action=false
+		hud.queue_redraw()
+		return
 	if overlay=="scout":
 		overlay=scout_return
 		scout_return=""
@@ -914,6 +918,7 @@ func _extra_action(key: String,arg: String,args: PackedStringArray) -> bool:
 			tab_index=int(arg)
 			atlas_index=0
 		"atlas_id":atlas_index=int(arg)
+		"actor":hud.actor_action(arg)
 		"toggle":
 			profile.prefs[arg]=not profile.prefs[arg]
 			skip_tips=not profile.prefs.tips

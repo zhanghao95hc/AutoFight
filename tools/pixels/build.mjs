@@ -13,14 +13,15 @@ const sheets=getSheets(),rows=Math.ceil(ids.length*COUNT/COLS);
 const atlas=new Page(W*COLS,H*rows),index={};
 const proof=new Page(6*204,10*181);
 proof.data.fill(0x1b2036);
-const plates=Array.from({length:5},()=>new Page(12*111,4*114));
+const phases=[0,3,8,27,20,11];
+const plates=Array.from({length:5},()=>new Page(12*120,phases.length*104));
 plates.forEach(page=>page.data.fill(0x1b2036));
 for(let i=0;i<ids.length;i++){
  const id=ids[i],prefix='t'+(1+Math.floor(i/12)),slot=i%12;
  const source=heroes.indexOf(id);
  const resting=source===-1?region(sheets[prefix],slot):region(sheets.reference,source);
  const keys=[resting];
- for(const pose of ['wind','cut']){
+ for(const pose of ['wind','cut','drive']){
   keys.push(region(sheets[prefix+pose],slot));
  }
  const poses=prepare(id,keys);
@@ -38,8 +39,8 @@ for(let i=0;i<ids.length;i++){
    info.rest=[mx-X,Y-my,ex-X,ey-Y];
    proof.stamp(p,i%6*204+102-Math.round((mx+ex)),Math.floor(i/6)*181+169-Y*2,2);
   }
-  const phase=[0,8,20,11].indexOf(j);
-  if(phase!==-1)plates[Math.floor(i/12)].stamp(p,(i%12)*111-4,phase*114);
+  const phase=phases.indexOf(j);
+  if(phase!==-1)plates[Math.floor(i/12)].stamp(p,(i%12)*120,phase*104);
   const frame=i*COUNT+j;
   atlas.stamp(p,frame%COLS*W,Math.floor(frame/COLS)*H);
  }

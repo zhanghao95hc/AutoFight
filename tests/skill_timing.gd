@@ -22,7 +22,7 @@ func check(ok:bool,why:String) -> void:
 func probe(v,at:float) -> Array:
 	var p=v.figure
 	p.pose(v.model,at,Vector3.BACK,0.,0.,true,false)
-	return [p.frame_index,p.launch_point(),p.sprite.transform,p.wind,p.release_age]
+	return [p.frame_index,p.launch_point(),p.sprite.transform,p.wind,p.release_age,p.drawing]
 
 func timeline(v,id:String) -> void:
 	v.show_model(id)

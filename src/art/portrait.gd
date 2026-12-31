@@ -8,6 +8,9 @@ var figure: Piece
 var model: Unit
 var lens:=Camera3D.new()
 var time:=0.0
+var framing:=1.32
+var previewing:=false
+const DURATIONS=[72.,20.,20.,26.,16.,14.]
 
 func _ready() -> void:
 	size=Vector2i(300,300)
@@ -41,7 +44,9 @@ func show_model(id: String) -> void:
 	figure=Piece.new()
 	figure.build(model)
 	add_child(figure)
-	lens.size=1.67 if id.begins_with("B") else 1.32
+	framing=1.67 if id.begins_with("B") else 1.32
+	previewing=false
+	lens.size=framing
 	var target:=Vector3.UP*(.63 if id.begins_with("B") else .48)
 	lens.position=target+Vector3(0,1.65,5)
 	lens.look_at(target)
@@ -50,6 +55,43 @@ func show_model(id: String) -> void:
 
 func pose(dt: float) -> void:
 	if not figure or render_target_update_mode==SubViewport.UPDATE_DISABLED:return
+	if previewing:
+		previewing=false
+		lens.size=framing
+		_clear_action()
 	time+=dt
 	figure.facing=0
 	figure.pose(model,0,Vector3.ZERO,time,1.,false,false)
+
+func _clear_action() -> void:
+	model.start=0
+	model.due=0
+	model.death=-1
+	model.act=""
+	figure.last_swing=-100
+	figure.last_hit=-100
+	figure.cast_due=-100
+	figure.swing_type=""
+
+# Preview only. Feed a short, repeatable cue to the real piece. This unit
+# belongs to the portrait and has never been attached to the simulation.
+func preview(action:int,tick:float) -> void:
+	_clear_action()
+	previewing=true
+	lens.size=framing*1.26
+	match action:
+		1:
+			if not code.begins_with("B"):
+				model.start=floori(tick/10.)*10
+				model.due=model.start+10
+				model.act="walk"
+		2,3:
+			var move:String="attack" if action==2 else model.code
+			model.due=8 if action==2 else 10
+			if tick<model.due:model.act=move
+			else:
+				figure.last_swing=model.due
+				figure.swing_type=move
+		4:figure.last_hit=2
+		5:model.death=3
+	figure.pose(model,tick,Vector3.RIGHT,0.,0.,true,false)
